@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Favicon spectra: huruf "s" di atas warna aksen. Nilai mengikuti token --bontang-accent / --bontang-accent-ink
+       (frontend/src/assets/main.css); SVG mandiri tidak bisa membaca variabel CSS halaman. -->
+  <style>
+    .bg { fill: #1D5BC8; }
+    .s { fill: #FFFFFF; }
+    @media (prefers-color-scheme: dark) { .bg { fill: #6AA8FF; } .s { fill: #0A1424; } }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14"/>
+  <text class="s" x="32" y="47" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="44" font-weight="800">s</text>
+</svg>

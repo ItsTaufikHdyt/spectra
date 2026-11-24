@@ -23,7 +23,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"Public Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif']
+        sans: ['"Public Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
       },
       fontSize: {
         caption: ['11px', '16px'],

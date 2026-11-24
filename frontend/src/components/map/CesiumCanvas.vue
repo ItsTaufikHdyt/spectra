@@ -43,13 +43,14 @@ import { releasePerfDebug, setupPerfDebug } from '@/composables/usePerfDebug';
 import { releaseRenderQuality, startRenderQuality } from '@/composables/useRenderQuality';
 import { useSimulationStore } from '@/stores/simulationStore';
 
+const props = defineProps({ kelurahanAwal: { type: String, default: null } }); // dari /peta?kelurahan=<slug>
 const status = ref('loading'); // 'loading' | 'ready' | 'error'
 const errorMessage = ref('');
 const containerEl = ref(null); // elemen DOM biasa, bukan objek Cesium
 
 const { initViewer, destroyViewer } = useCesium();
 const { initBasemaps, releaseLayers } = useLayers();
-const { load3DTiles, unload3DTiles, setupTilePicking, zoomToBontangKuala } = use3DTiles();
+const { load3DTiles, unload3DTiles, setupTilePicking, zoomToBontangKuala, flyToKelurahan, kelurahanList } = use3DTiles();
 const simulationStore = useSimulationStore();
 const { startVectorLayers, releaseVectorLayers } = useVectorLayers();
 const { startRemoteLayers, releaseRemoteLayers } = useRemoteLayers();
@@ -112,7 +113,10 @@ const start = async () => {
   setupTilePicking();
   setupPerfDebug(tileset); // no-op tanpa ?debug=perf
   // Awal: fokus ke Bontang Kuala (instan, tanpa animasi terbang).
-  if (tileset) zoomToBontangKuala({ duration: 0 });
+  if (tileset) {
+    if (props.kelurahanAwal && kelurahanList.value.some((k) => k.slug === props.kelurahanAwal)) flyToKelurahan(props.kelurahanAwal);
+    else zoomToBontangKuala({ duration: 0 });
+  }
   status.value = 'ready';
 };
 

@@ -1,0 +1,54 @@
+{
+  "dibuat_pada": "2026-11-24T01:57:29.805Z",
+  "catatan": "Dibuat oleh frontend/tests/browser/rekam_aset_homepage.cjs; atribut dari tile, target dari PostGIS.",
+  "target": {
+    "id": "BTG-BLD-021482",
+    "lon": 117.506265,
+    "lat": 0.135325,
+    "jarak": 420,
+    "heading": 300,
+    "pitch": -35
+  },
+  "render": {
+    "gelap": {
+      "berkas": "hero-gelap.webp",
+      "ukuran_piksel": "2880x1600",
+      "kamera": {
+        "lon": 117.50894153209319,
+        "lat": 0.13377970778565673,
+        "tinggi_m": 240.902103297304,
+        "heading_derajat": 300,
+        "pitch_derajat": -35.000000000000014,
+        "fov_vertikal_derajat": 35.567302320545465
+      }
+    },
+    "terang": {
+      "berkas": "hero-terang.webp",
+      "ukuran_piksel": "2880x1600",
+      "kamera": {
+        "lon": 117.50894153209319,
+        "lat": 0.13377970778565673,
+        "tinggi_m": 240.902103297304,
+        "heading_derajat": 300,
+        "pitch_derajat": -35.000000000000014,
+        "fov_vertikal_derajat": 35.567302320545465
+      }
+    }
+  },
+  "bangunan_di_tengah": {
+    "id": "BTG-BLD-021482",
+    "kelurahan_slug": "bontang_kuala",
+    "atribut_tile": {
+      "gml_id": "BK_14082025-AAAA-02366-GEOAIT01-5040378",
+      "id": "BTG-BLD-021482",
+      "jumlah_lantai": 1,
+      "luas_tapak": 153.17999267578125,
+      "nama": "Bangunan BTG-BLD-021482",
+      "tinggi": 6.025000095367432
+    },
+    "offset_px_dari_tengah": [
+      0,
+      0
+    ]
+  }
+}

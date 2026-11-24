@@ -61,7 +61,7 @@
     </UiCard>
 
     <!-- Layer dari geoportal (WFS/CSW lewat backend) -->
-    <UiCard title="Data geoportal" collapsible><GeoportalPanel /></UiCard>
+    <UiCard id="kartu-geoportal" title="Data geoportal" collapsible><GeoportalPanel /></UiCard>
 
     <!-- Navigasi -->
     <UiCard :title="`Navigasi${kelurahanList.length ? ' · ' + formatNumber(kelurahanList.length) + ' kelurahan' : ''}`" collapsible :start-open="false">

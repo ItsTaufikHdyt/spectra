@@ -13,13 +13,13 @@
     </button>
 
     <!-- Identitas spectra -->
-    <div class="flex items-center gap-2 shrink-0" aria-hidden="true">
-      <svg viewBox="0 0 24 24" class="w-6 h-6 text-bontang-accent" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+    <RouterLink to="/" class="flex items-center gap-2 shrink-0 rounded-lg" aria-label="spectra, kembali ke beranda">
+      <svg viewBox="0 0 24 24" class="w-6 h-6 text-bontang-accent" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
         <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
         <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
       </svg>
       <span class="text-title font-bold tracking-tight">spectra</span>
-    </div>
+    </RouterLink>
 
     <!-- Judul aplikasi + status: di tengah, menggantikan pil navigasi pada referensi -->
     <div class="flex-1 min-w-0 flex flex-col items-center text-center leading-tight">

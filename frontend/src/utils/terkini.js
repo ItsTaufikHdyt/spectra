@@ -57,3 +57,10 @@ export function ikonCuaca(desc, waktuLokal) {
   if (/cerah/.test(d)) return malam ? 'cerah-malam' : 'cerah';
   return null;
 }
+
+const tglPanjang = new Intl.DateTimeFormat('id-ID', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' });
+/** ISO -> "20 November 2026" menurut tanggal WITA. */
+export function tanggalWita(iso) {
+  const d = new Date(iso ?? NaN);
+  return Number.isNaN(d.getTime()) ? '–' : tglPanjang.format(d);
+}

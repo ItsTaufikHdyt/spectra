@@ -1,5 +1,5 @@
 <template>
-  <div class="h-screen w-screen flex flex-col bg-bontang-ink text-bontang-text font-sans">
+  <div class="h-screen w-screen overflow-hidden flex flex-col bg-bontang-ink text-bontang-text font-sans">
     <AppHeader :left-open="leftOpen" :right-open="rightOpen" @toggle-left="toggleLeft" @toggle-right="toggleRight" />
 
     <div class="relative flex-1 min-h-0 flex gap-3 px-3 pb-3">
@@ -16,7 +16,7 @@
       </Transition>
 
       <main class="relative flex-1 min-w-0 select-none overflow-hidden rounded-3xl border border-bontang-line" aria-label="Peta 3D Kota Bontang">
-        <CesiumCanvas />
+        <CesiumCanvas :kelurahan-awal="kelurahanAwal" />
         <MapOverlay />
       </main>
 
@@ -37,7 +37,9 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { use3DTiles } from '@/composables/use3DTiles';
 import AppHeader from '@/components/layout/AppHeader.vue';
 import AppRail from '@/components/layout/AppRail.vue';
 import CesiumCanvas from '@/components/map/CesiumCanvas.vue';
@@ -53,6 +55,21 @@ const leftOpen = ref(isWide.value);
 // Panel kanan tidak terbuka sendiri: hanya saat objek dipilih atau lewat rail.
 const rightOpen = ref(false);
 const objectStore = useObjectStore();
+
+// Tautan dari homepage: /peta?kelurahan=<slug> (kamera terbang ke kelurahan) dan /peta?panel=lapisan (panel lapisan terbuka).
+const route = useRoute();
+const { kelurahanList, flyToKelurahan } = use3DTiles();
+const slugQuery = () => (typeof route.query.kelurahan === 'string' ? route.query.kelurahan : null);
+const kelurahanAwal = slugQuery(); // dipakai CesiumCanvas saat pemuatan awal (menggantikan fokus bawaan)
+watch(slugQuery, (slug) => {
+  if (slug && kelurahanList.value.some((k) => k.slug === slug)) flyToKelurahan(slug); // perubahan setelah peta terbuka
+});
+onMounted(() => {
+  if (route.query.panel !== 'lapisan') return;
+  leftOpen.value = true;
+  if (!isWide.value) rightOpen.value = false;
+  nextTick(() => document.getElementById('kartu-geoportal')?.scrollIntoView({ block: 'nearest' }));
+});
 
 const onWideChange = (e) => {
   isWide.value = e.matches;

@@ -9,7 +9,6 @@ export const BASEMAP_STORAGE_KEY = 'spectra.basemap';
 export const BASEMAP_AUTO = 'otomatis';
 
 export const isThemePref = (v) => THEME_PREFS.includes(v);
-export const isTheme = (v) => THEMES.includes(v);
 
 /** Tema yang dipakai: pilihan eksplisit menang; 'sistem' mengikuti prefers-color-scheme. */
 export const resolveTheme = (preference, systemDark) => {

@@ -3,10 +3,24 @@ import vue from '@vitejs/plugin-vue';
 import cesium from 'vite-plugin-cesium';
 import path from 'path';
 
+// vite-plugin-cesium menyisipkan Cesium.js dan widgets.css ke index.html (dimuat di SETIAP halaman).
+// Dicabut di sini; rute /peta memuatnya sendiri lewat src/utils/cesiumLoader.js, jadi homepage ringan.
+const cesiumMalas = () => ({
+  name: 'cesium-malas',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) =>
+      html
+        .replace(/<script[^>]*cesium\/Cesium\.js[^>]*><\/script>\s*/g, '')
+        .replace(/<link[^>]*cesium\/Widgets\/widgets\.css[^>]*>\s*/g, '')
+  }
+});
+
 export default defineConfig({
   plugins: [
     vue(),
-    cesium()
+    cesium(),
+    cesiumMalas()
   ],
   resolve: {
     alias: {

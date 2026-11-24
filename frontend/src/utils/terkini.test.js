@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ikonCuaca, jamLokal, jamWita, mataAngin, slotCuaca, tanggalJamWita, umurDetik } from './terkini.js';
+import { ikonCuaca, jamLokal, tanggalWita, jamWita, mataAngin, slotCuaca, tanggalJamWita, umurDetik } from './terkini.js';
 
 test('jamWita mengubah UTC ke WITA (UTC+8), bukan WIB', () => {
   assert.equal(jamWita('2026-11-21T19:52:18+00:00'), '03:52 WITA'); // BMKG menulis 02:52 WIB
@@ -49,4 +49,9 @@ test('ikonCuaca: kata kunci BMKG, malam memakai bulan, tidak dikenal -> null', (
   assert.equal(ikonCuaca('Udara Kabur'), 'kabut');
   assert.equal(ikonCuaca('Entah'), null);
   assert.equal(ikonCuaca(undefined), null);
+});
+
+test('tanggalWita memakai tanggal WITA (bukan UTC)', () => {
+  assert.equal(tanggalWita('2026-11-19T23:58:01+00:00'), '20 November 2026'); // 07:58 WITA hari berikutnya
+  assert.equal(tanggalWita(null), '–');
 });
