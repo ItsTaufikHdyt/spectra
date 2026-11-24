@@ -3,7 +3,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 let gagal = 0;
-for (const f of ['uji_tema.cjs', 'uji_tata_letak.cjs']) {
+for (const f of ['uji_tema.cjs', 'uji_homepage.cjs', 'uji_tata_letak.cjs']) {
   console.log(`\n=== ${f} ===`);
   const r = spawnSync('node', [path.join(__dirname, f)], { stdio: 'inherit' });
   if (r.status !== 0) gagal++;

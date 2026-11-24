@@ -1,6 +1,6 @@
 // Uji regresi tema/basemap di Chromium headless (GPU nyata). Lihat README.md di folder ini.
 //   node frontend/tests/browser/uji_tema.cjs            # semua uji; kode keluar 1 bila ada yang gagal
-// Env: PLAYWRIGHT_DIR, CHROME_PATH, APP_URL (default http://localhost:3000), GPU_ARGS=swiftshader, SHOT_DIR (tangkapan layar opsional)
+// Env: PLAYWRIGHT_DIR, CHROME_PATH, APP_URL (default http://localhost:3000), GPU_ARGS=swiftshader, SHOT_DIR (folder tangkapan layar; bawaan frontend/tests/browser/hasil/, di-ignore git)
 const fs = require('fs');
 const path = require('path');
 const HOME = process.env.HOME;
@@ -8,7 +8,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_DIR || `${HOME}/.npm/_npx/e4
 const CHROME = process.env.CHROME_PATH || `${HOME}/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`;
 const URL = process.env.APP_URL || 'http://localhost:3000';
 const ARGS = process.env.GPU_ARGS === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=angle', '--use-angle=gl-egl'];
-const SHOT = process.env.SHOT_DIR;
+const SHOT = process.env.SHOT_DIR || require('path').join(__dirname, 'hasil'); // tangkapan layar uji: folder di-ignore git (bukan docs/)
+require('fs').mkdirSync(SHOT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hasil = [];
 const cek = (nama, ok, info = '') => { hasil.push(ok); console.log(`${ok ? 'LULUS' : 'GAGAL'}  ${nama}${info ? '  ' + info : ''}`); };
@@ -27,7 +28,7 @@ async function buka(opsi = {}, init) {
   page.on('pageerror', (e) => log.galat.push(String(e)));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) log.konsol.push(m.text()); });
   page.on('request', (r) => { const m = r.url().match(/arcgisonline\.com\/.*?(World_\w+)\//); if (m) log.tile.push(m[1]); });
-  await page.goto(`${URL}/?debug=perf`, { waitUntil: 'load' });
+  await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__spectra, null, { timeout: 90000 });
   await sleep(2500);
   return { browser, ctx, page, log };
@@ -76,6 +77,21 @@ const baru = (log) => log.konsol.filter((t) => !/uniform3fv|\/api\/|Failed to lo
     await browser.close();
   }
 
+  // 2b. Homepage "/": tema awal tanpa kedipan, tersimpan, tersinkron ke /peta
+  for (const [os, simpan, harap] of [['light', null, 'terang'], ['dark', null, 'gelap'], ['light', 'gelap', 'gelap']]) {
+    const ctx = await (async () => { const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] }); const c = await b.newContext({ colorScheme: os }); c.__b = b; return c; })();
+    if (simpan) await ctx.addInitScript((t) => { try { localStorage.setItem('spectra.theme', t); } catch {} }, simpan);
+    await ctx.addInitScript(() => { new MutationObserver(() => (window.__t = (window.__t || []).concat(document.documentElement.dataset.theme))).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-theme'] }); });
+    const pg = await ctx.newPage(); await pg.goto(`${URL}/`, { waitUntil: 'load' }); await sleep(1200);
+    const riwayat = await pg.evaluate(() => window.__t || []);
+    cek(`homepage: tema awal OS ${os}${simpan ? ' + tersimpan ' + simpan : ''} = ${harap}, tanpa pergantian nilai`, (await tema(pg)) === harap && new Set(riwayat).size <= 1, `riwayat=${[...new Set(riwayat)]}`);
+    if (os === 'light' && !simpan) {
+      await pg.getByRole('button', { name: 'Ganti ke mode gelap' }).click(); await sleep(300);
+      cek('homepage: toggle tema menyimpan pilihan dan bertahan setelah reload', (await tema(pg)) === 'gelap' && (await pg.evaluate(() => localStorage.getItem('spectra.theme'))) === 'gelap' && (await (async () => { await pg.reload({ waitUntil: 'load' }); await sleep(800); return tema(pg); })()) === 'gelap');
+    }
+    await ctx.__b.close();
+  }
+
   // 3. Basemap: Otomatis mengikuti tema, manual tidak tertimpa
   {
     const { browser, page, log } = await buka({ colorScheme: 'light' });
@@ -102,7 +118,7 @@ const baru = (log) => log.konsol.filter((t) => !/uniform3fv|\/api\/|Failed to lo
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 850 } })).newPage();
     const galat = []; page.on('pageerror', (e) => galat.push(String(e)));
     await page.route(/arcgisonline\.com/, (r) => r.abort());
-    await page.goto(`${URL}/?debug=perf`, { waitUntil: 'load' });
+    await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__spectra, null, { timeout: 90000 }); await sleep(6000);
     const kredit = await page.evaluate(() => document.querySelector('.cesium-widget-credits')?.textContent || '');
     cek('fallback OSM saat Esri diblokir: atribusi OSM tampil, tanpa galat halaman', /OpenStreetMap/.test(kredit) && !galat.length, kredit.replace(/\s+/g, ' ').slice(0, 80));

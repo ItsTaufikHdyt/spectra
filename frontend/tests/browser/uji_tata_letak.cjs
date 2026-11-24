@@ -1,6 +1,6 @@
 // Uji tata letak dan fitur UI v2 di Chromium headless (GPU nyata). Lihat README.md di folder ini.
 //   node frontend/tests/browser/uji_tata_letak.cjs      # kode keluar 1 bila ada uji gagal
-// Env: PLAYWRIGHT_DIR, CHROME_PATH, APP_URL (http://localhost:3000), GPU_ARGS=swiftshader, SHOT_DIR (tangkapan layar opsional)
+// Env: PLAYWRIGHT_DIR, CHROME_PATH, APP_URL (http://localhost:3000), GPU_ARGS=swiftshader, SHOT_DIR (folder tangkapan layar; bawaan frontend/tests/browser/hasil/, di-ignore git)
 // Backend selalu dipalsukan mati (/api/** -> HTTP 500 teks biasa, seperti proxy Vite tanpa backend) agar hasilnya deterministik.
 const path = require('path');
 const HOME = process.env.HOME;
@@ -8,7 +8,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_DIR || `${HOME}/.npm/_npx/e4
 const CHROME = process.env.CHROME_PATH || `${HOME}/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`;
 const URL = process.env.APP_URL || 'http://localhost:3000';
 const ARGS = process.env.GPU_ARGS === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=angle', '--use-angle=gl-egl'];
-const SHOT = process.env.SHOT_DIR;
+const SHOT = process.env.SHOT_DIR || require('path').join(__dirname, 'hasil'); // tangkapan layar uji: folder di-ignore git (bukan docs/)
+require('fs').mkdirSync(SHOT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hasil = [];
 const cek = (nama, ok, info = '') => { hasil.push(!!ok); console.log(`${ok ? 'LULUS' : 'GAGAL'}  ${nama}${info ? '  ' + info : ''}`); };
@@ -22,7 +23,7 @@ async function buka(w, h, tema) {
   const page = await ctx.newPage(); page.err = [];
   page.on('pageerror', (e) => page.err.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 500|uniform3fv/.test(m.text())) page.err.push(m.text()); });
-  await page.goto(`${URL}/?debug=perf`, { waitUntil: 'load' });
+  await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
   for (let i = 0; i < 60; i++) { if (await page.evaluate(() => window.__spectra.tileset.tilesLoaded)) break; await sleep(500); }
   await sleep(3000);

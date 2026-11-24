@@ -28,3 +28,11 @@ Uji sorotan bangunan dan warna campuran (klik bangunan, ganti tema, batalkan) se
 
 ## Kondisi Terkini
 `uji_terkini.cjs` (22 uji: kedua tema, data asli, backend mati, `stale`, FIRMS belum dikonfigurasi, tanpa request langsung ke host luar, kontras teks, GPU diam) **tidak ikut `test:browser`**: butuh backend dengan kode terbaru di balik proxy `/api`, internet di sisi backend, dan `FIRMS_MAP_KEY`. Jalankan: `APP_URL=http://localhost:3001 SHOT_DIR=docs/desain/terkini node frontend/tests/browser/uji_terkini.cjs`.
+
+## Homepage ("/")
+`uji_homepage.cjs` (38 uji; ikut `npm run test:browser`): tanpa request Cesium/tile 3D/host luar saat membuka "/", angka = `/api/statistik`, tanpa penanda mockup, heading, alt gambar, meta/og, kontras teks (termasuk teks di atas render hero, diukur dengan teks dibuat transparan lalu piksel latar disampel), tema (render ikut tema, tersinkron ke `/peta`), "Masuk ke Digital Twin", `/peta?kelurahan=<slug>` (3 kelurahan) dan `/peta?panel=lapisan`, HP 360 px dan `prefers-reduced-motion`. Butuh backend (PostGIS hidup). Paling bermakna terhadap build produksi: `npm run build`, `SPECTRA_API_URL=http://127.0.0.1:8100 npm run preview`, lalu `APP_URL=http://localhost:4173 node tests/browser/uji_homepage.cjs`.
+
+`rekam_aset_homepage.cjs [hero|cerita|viewer|og|semua]` merekam render hero/pita cerita/kartu Digital Twin (gelap dan terang) ke `src/assets/homepage/*.webp` (< 400 KB), `hero-anotasi.json` (kamera dan bangunan di tengah frame, atribut dari tile), dan `public/og-image.jpg`. Butuh dev server (`npm run dev`); target bangunan berasal dari PostGIS dan diverifikasi lewat pick.
+
+## Keluaran tangkapan layar
+Uji menulis tangkapan layar ke `frontend/tests/browser/hasil/` (di-ignore git; bisa diganti dengan `SHOT_DIR=<folder>`). Jangan menaruh keluaran uji di `docs/`: yang di-commit hanya dokumentasi yang sengaja dipilih (mis. perbandingan dengan mockup).

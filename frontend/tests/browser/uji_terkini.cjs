@@ -9,7 +9,8 @@ const HOME = process.env.HOME;
 const { chromium } = require(process.env.PLAYWRIGHT_DIR || `${HOME}/.npm/_npx/e41f203b7505f1fb/node_modules/playwright`);
 const CHROME = process.env.CHROME_PATH || `${HOME}/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`;
 const URL = process.env.APP_URL || 'http://localhost:3000';
-const SHOT = process.env.SHOT_DIR;
+const SHOT = process.env.SHOT_DIR || require('path').join(__dirname, 'hasil'); // tangkapan layar uji: folder di-ignore git (bukan docs/)
+require('fs').mkdirSync(SHOT, { recursive: true });
 const GPU_BUSY = process.env.GPU_BUSY || '/sys/class/drm/card1/device/gpu_busy_percent';
 const ARGS = process.env.GPU_ARGS === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=angle', '--use-angle=gl-egl'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,7 +28,7 @@ async function buka(tema, atur) {
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 5\d\d|uniform3fv|Failed to load resource/.test(m.text())) page.err.push(m.text()); });
   page.on('request', (r) => page.req.push(r.url()));
   if (atur) await atur(page);
-  await page.goto(`${URL}/?debug=perf`, { waitUntil: 'load' });
+  await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
   await sleep(2500);
   await page.evaluate(() => { for (const d of document.querySelectorAll('body > div')) if (d.style.position === 'fixed') d.remove(); });

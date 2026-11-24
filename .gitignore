@@ -24,6 +24,8 @@ credentials*.json
 Thumbs.db
 
 # --- Log & temporary ---
+# Tangkapan layar/keluaran uji browser (frontend/tests/browser/README.md)
+frontend/tests/browser/hasil/
 *.log
 npm-debug.log*
 tmp/

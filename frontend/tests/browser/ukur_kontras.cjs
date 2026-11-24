@@ -9,7 +9,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_DIR || `${HOME}/.npm/_npx/e4
 const CHROME = process.env.CHROME_PATH || `${HOME}/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`;
 const URL = process.env.APP_URL || 'http://localhost:3000';
 const TEMA = process.env.TEMA || 'gelap';
-const SHOT = process.env.SHOT_DIR;
+const SHOT = process.env.SHOT_DIR || require('path').join(__dirname, 'hasil'); // tangkapan layar uji: folder di-ignore git (bukan docs/)
+require('fs').mkdirSync(SHOT, { recursive: true });
 const ARGS = process.env.GPU_ARGS === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=angle', '--use-angle=gl-egl'];
 const T = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data-pipeline/reports/uji_tampil_impor_resmi/targets.json'))).target;
 const VIEWS = { padat_loktuan: { ...T.luar_batas_loktuan, R: 700 }, lestari: { ...T.luar_batas_bontang_lestari, R: 700 } };
@@ -26,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } });
   await ctx.addInitScript((t) => { try { localStorage.setItem('spectra.theme', t); } catch {} }, TEMA);
   const page = await ctx.newPage();
-  await page.goto(`${URL}/?debug=perf&mode=kualitas`, { waitUntil: 'load' });
+  await page.goto(`${URL}/peta?debug=perf&mode=kualitas`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 }); await sleep(3000);
   await page.evaluate(() => { for (const d of document.querySelectorAll('body > div')) if (d.style.position === 'fixed') d.remove(); });
   const snap = async () => (await page.screenshot({ clip: await page.locator('#cesiumContainer').boundingBox() })).toString('base64');

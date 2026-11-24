@@ -59,7 +59,7 @@ async function ukur(page, aksi) {
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH } });
     if (tema !== '-') await ctx.addInitScript((t) => { try { localStorage.setItem('spectra.theme', t); } catch {} }, tema);
     const page = await ctx.newPage(); const galat = []; page.on('pageerror', (e) => galat.push(String(e)));
-    await page.goto(`${URL}/?debug=perf&mode=${mode}`, { waitUntil: 'load' });
+    await page.goto(`${URL}/peta?debug=perf&mode=${mode}`, { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__spectra, null, { timeout: 90000 });
     hasil.renderer = await page.evaluate(() => window.__spectraPerf().renderer);
     await pasang(page, VIEW); await sleep(3000);
