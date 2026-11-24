@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import geoportal
+from .statistik import router as statistik_router
 from .terkini import router as terkini_router
 from .geoportal import GeoportalError, explain
 from .registry import LayerTidakAda, Registry, new_id
@@ -41,6 +42,7 @@ if _ENV.is_file():
 
 app = FastAPI(title="spectra backend", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.include_router(terkini_router)
+app.include_router(statistik_router)
 registry = Registry(USER_LAYERS)
 
 
