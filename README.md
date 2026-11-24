@@ -19,7 +19,9 @@ docs/           ADR, audit, dokumentasi layer remote dan kontrak simulasi
 cd frontend && npm install && npm run dev                                   # http://localhost:3000
 python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt
 backend/.venv/bin/uvicorn app.main:app --app-dir backend --port 8100        # API; Vite mem-proxy /api
+./dev.sh                                                         # backend (:8100) + frontend (:3000) sekaligus; Ctrl+C menghentikan keduanya
 cd frontend && npm test && npm run build ; backend/.venv/bin/pytest backend -q
+# Homepage di "/", peta 3D di "/peta". Gambar homepage: node frontend/tests/browser/rekam_aset_homepage.cjs (butuh npm run dev).
 # Kondisi Terkini (panel kanan): hotspot butuh kunci NASA FIRMS gratis (https://firms.modaps.eosdis.nasa.gov/api/map_key/).
 #   cp backend/.env.example backend/.env   lalu isi FIRMS_MAP_KEY (ter-ignore git). Tanpa kunci, hanya kartu Hotspot yang nonaktif.
 ```

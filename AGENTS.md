@@ -19,6 +19,7 @@ spectra/
 ├── data-pipeline/   # ETL offline. Sumber bangunan: CityGML (raw/citygml/). Pipeline baru (ADR-004; impor resmi 15 kelurahan selesai 2026-11-20):
 │                    #   parser → PostGIS → CityJSONSeq → tyler (Docker) → processed/3dtiles/ → 04_build_master.py
 ├── backend/         # FastAPI (ADR-005). Saat ini: layer geoportal (WFS/CSW). Atribut bangunan, PostGIS, simulasi: direncanakan
+├── scripts/         # ekspor_aset_desain/: paket aset untuk desainer (hanya membaca repo, menulis di luar repo)
 ├── docs/            # remote-layers.md, simulation-contract.md, adr/ (ADR-001–006), audit/
 ├── STATUS.md        # Status implementasi (sumber kebenaran)
 ├── AGENTS.md        # Dokumen ini
@@ -42,7 +43,7 @@ spectra/
 | `npm run build` | Build produksi ke `dist/`. **Jalankan untuk verifikasi.** |
 | `npm run preview` | Pratinjau hasil build. |
 
-Tes frontend: `npm test` (`node --test`, 39 tes untuk helper murni, kontrak simulasi, mode tampilan, deteksi GPU, tema, koordinat, waktu WITA). Uji browser: `npm run test:browser` (lihat `frontend/tests/browser/README.md`). Linter belum ada.
+Tes frontend: `npm test` (`node --test`, 41 tes untuk helper murni, kontrak simulasi, mode tampilan, deteksi GPU, tema, koordinat, waktu WITA). Uji browser: `npm run test:browser` (lihat `frontend/tests/browser/README.md`). Linter belum ada.
 Verifikasi utama = `npm run build` + `npm test` + cek akses HTTP aset.
 
 ### Data Pipeline
@@ -88,7 +89,10 @@ Skrip yang ada: `04_build_master.py` (stdlib), serta skrip GeoJSON dan sumber da
 |---------------------------|--------|
 | `python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt` | Pasang dependensi (ikut memasang `data-pipeline/requirements.txt`). |
 | `backend/.venv/bin/uvicorn app.main:app --app-dir backend --port 8100` | Jalankan API di `http://127.0.0.1:8100/api` (satu worker). Vite mem-proxy `/api` ke sini. |
+| `./dev.sh` (root repo) | Jalankan backend (:8100) dan frontend (:3000) bersamaan; cek prasyarat dan port; Ctrl+C menghentikan keduanya. `SPECTRA_API_PORT`/`SPECTRA_WEB_PORT` mengganti port. |
 | `backend/.venv/bin/pytest backend -q` | Tes backend (tanpa jaringan; sumber terkini diuji dengan fixture di `backend/tests/fixtures/`). |
+
+**Statistik homepage (`GET /api/statistik`, `backend/app/statistik.py`).** Angka ringkas dari PostGIS (`core.registri_id`, `core.bangunan`, `staging.bangunan_impor`) dan data batas administratif (nama/kecamatan kelurahan); query ditulis di kode, tidak ada angka tetap. Cache memori 10 menit; DB mati -> cache lama `stale=true` atau `tersedia=false` tanpa angka. Dipakai `statistikStore` di homepage. Venv backend butuh `psycopg` (sudah di `requirements.txt`).
 
 **Kondisi Terkini (`/api/terkini/{gempa,cuaca?kelurahan=<slug>,hotspot,laut,status}`, `backend/app/terkini.py`).** Sumber: BMKG (gempa, prakiraan cuaca per kelurahan lewat kode adm4 di `backend/config/wilayah_bontang.yaml`), NASA FIRMS (hotspot VIIRS), Open-Meteo Marine. Aturan: browser TIDAK memanggil sumber ini langsung; hanya GET, https:443, host di `backend/config/allowed_hosts_terkini`, timeout 10 dtk, redirect tidak diikuti. Cache memori dengan TTL (gempa 2 mnt, cuaca 60 mnt, hotspot 30 mnt, laut 60 mnt); gagal -> cache terakhir `stale=true`, tanpa cache -> `tersedia=false`; **tidak boleh ada angka karangan**. Keluaran dinormalisasi (tiap respons: `sumber`, `atribusi`, `url_sumber`, `diambil_pada`, `stale`); waktu ditampilkan WITA (frontend `utils/terkini.js`). **`FIRMS_MAP_KEY`** hanya dari `backend/.env` (ter-ignore; contoh `backend/.env.example`); jangan dicetak, di-log, atau disalin ke berkas lain; URL FIRMS tidak pernah ikut di pesan galat. Frontend: `terkiniStore` + `useTerkini` (polling mengikuti TTL, berhenti saat tab tersembunyi, **tanpa `requestRender()`**), kartu di `components/terkini/`, tab "Kondisi terkini" di `PanelKanan.vue`.
 
@@ -141,6 +145,8 @@ Skrip yang ada: `04_build_master.py` (stdlib), serta skrip GeoJSON dan sumber da
 - **Composables** menampung semua logika CesiumJS; komponen `.vue` seminimal mungkin.
   State yang perlu dibagi antar komponen diangkat ke **module-level** di composable
   (contoh: `viewer` di `useCesium.js`, `tilesetRef` di `use3DTiles.js`) agar instance tunggal.
+- **Rute (Vue Router, `src/router/index.js`):** `/` = `views/HomeView.vue` (homepage, komponen di `components/home/`, teks DRAF di `src/content/homepage.js`), `/peta` = `views/PetaView.vue` (viewer, dimuat malas). **Cesium dan semua modul yang memakainya HANYA boleh berada di chunk `/peta`**: homepage dan store yang dipakainya dilarang mengimpor `cesium` atau composable Cesium. Produksi: `vite-plugin-cesium` mengeksternalkan `cesium` ke global dari `/cesium/Cesium.js`; plugin lokal `cesiumMalas` (di `vite.config.js`) mencabut tag skrip itu dari `index.html`, dan `utils/cesiumLoader.js` memuatnya sebelum chunk peta (dipanggil router). Query `/peta?kelurahan=<slug>` (kamera terbang ke kelurahan; slug = slug data, bukan mockup) dan `/peta?panel=lapisan`. Server produksi butuh fallback SPA ke `index.html`.
+- **Gambar homepage** (`src/assets/homepage/*.webp`, `hero-anotasi.json`, `public/og-image.jpg`) adalah render asli dari aplikasi, dibuat ulang dengan `frontend/tests/browser/rekam_aset_homepage.cjs`; dilarang memakai gambar AI atau hotlink.
 - **Alias impor:** `@` → `frontend/src/` (lihat `vite.config.js`). Selalu pakai `@/...`.
 - **Styling:** Tailwind utility classes. Palet kustom di namespace `bontang.*` (`tailwind.config.js`).
 - **Pinia:** gaya *setup store* (`defineStore('name', () => { ... })`), bukan options API.
