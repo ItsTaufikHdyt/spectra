@@ -10,7 +10,7 @@ Terakhir diperbarui: 2026-11-27.
 
 - [x] **Tahap 0** — inventaris rinci (2026-11-26, disetujui)
 - [x] **Tahap 1** — skema `analisis` (migrasi 0006), sinkron katalog, nama wilayah, aturan bahaya (disetujui)
-- [ ] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean
+- [ ] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean (selesai di dev dan disetujui 2026-11-27)
 - [ ] **Tahap 3** — perhitungan dan pengaman
 - [ ] **Tahap 4** — API
 - [ ] **Tahap 5** — frontend
@@ -162,6 +162,24 @@ CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.
   Hormati `jalankan_setelah`. Permintaan web tidak boleh menunggu perhitungan.
 - **Hormati geoportal:** paging, jeda antar halaman, timeout, tanpa paralel ke host yang sama.
 - **Inventaris ulang Karhutla dan Longsor** sebagai tugas antrean (keputusan 2).
+
+### Catatan pelaksanaan Tahap 2
+
+- Migrasi 0007: keunikan `(lapisan_id, hash)` dicabut (isi dibandingkan dengan versi terakhir), tambah
+  `versi_lapisan.tanggal_rekaman_csw`/`waktu_cek`, `proses`/`gabungan.waktu_verifikasi`.
+- `hash_target` bangunan = sha256 daftar `ID:md5(tapak, atau LoD2)` (`ambil.hash_bangunan`).
+- "Kandidat setara" kaitan fasilitas = selisih jarak ≤ toleransi lapisan fasilitas (0,5 mm × skala; 1:5.000 → 2,5 m).
+  Kandidat terdekat tanpa tapak (lewat bbox LoD2) → `tinjau`. Catatan: "Keputusan bawaan" Tahap 0 menyebut toleransi
+  1:5.000 = 5 m untuk penyangga ketidakpastian; **perlu diputuskan sebelum Tahap 3** apakah ikut 0,5 mm × skala.
+- Migrasi 0008: `versi_lapisan.status` (`aktif`/`ditahan`/`ditolak`) dan `analisis.upaya_gagal`. Jumlah fitur turun >50% →
+  `ditahan`; sumber kosong padahal versi aktif berisi → upaya gagal. Admin: `python -m app.analisis.antrean
+  terima|tolak <versi_id> <nama>` atau `kosong <lapisan_id>` (API menyusul di Tahap 4).
+- Karhutla dan Longsor diambil manual 2026-11-27: 79.167 fitur / 159 halaman / 389 s (1,43 juta titik, 116 geometri
+  diperbaiki) dan 6.640 fitur / 14 halaman / 32 s (106 diperbaiki), tanpa kegagalan.
+- **Tahap 3 wajib** hanya memakai versi aktif (`ambil.versi_aktif`), bukan sekadar versi terbaru.
+- **Dibawa ke Tahap 3:** penanganan tugas `hitung` (kini dibiarkan antre); gabungan ulang (hanya mungkin setelah proses
+  pengganti diverifikasi).
+- **Dibawa ke Tahap 4:** verifikasi lapisan batas wilayah harus mengantrekan tugas `wilayah`.
 
 ## Tahap 3 — Backend: perhitungan dan pengaman
 
