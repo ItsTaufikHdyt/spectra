@@ -125,6 +125,8 @@ def ambil_skema(type_name: str) -> list[dict]:
 # --- sinkron -------------------------------------------------------------------------
 def sinkron(conn, *, rekaman=ambil_rekaman, crs=ambil_crs, skema=ambil_skema) -> dict:
     """Upsert analisis.lapisan. Mengembalikan ringkasan jumlah. Pemanggil mengelola commit."""
+    from . import admin  # admin -> ambil -> katalog
+
     daftar, peta_crs = rekaman(), crs()
     hitung = {"baru": 0, "diperbarui": 0, "kembali_usulan": 0, "tidak_terbit": 0, "galat": 0, "hilang": 0}
     for r in daftar:
@@ -157,11 +159,12 @@ def sinkron(conn, *, rekaman=ambil_rekaman, crs=ambil_crs, skema=ambil_skema) ->
             if cur[4] != "admin":
                 skala = skala_dari_nama(tn)
                 meta.update(skala=skala, sumber_skala="nama_layer" if skala else None)
-            conn.execute("UPDATE analisis.versi_lapisan SET tanggal_rekaman_csw = NULL, waktu_cek = '-infinity' WHERE lapisan_id = %s", (cur[3],))
+            conn.execute("UPDATE analisis.versi_lapisan SET status = 'usang' WHERE lapisan_id = %s", (cur[3],))
         set_ = ", ".join(f"{k} = %s" for k in meta)
         if ulang:
             set_ += ", status_kategori = 'usulan', diverifikasi_oleh = NULL, waktu_verifikasi = NULL"
             hitung["kembali_usulan"] += 1
+            admin.arsipkan_lapisan(conn, cur[3])
         conn.execute(f"UPDATE analisis.lapisan SET {set_}, tersedia_di_katalog = true, terakhir_dicek = now() WHERE csw_identifier = %s", [*meta.values(), r["id"]])
         hitung["diperbarui"] += 1
     if daftar:  # katalog kosong lebih mungkin gangguan daripada penghapusan massal

@@ -230,7 +230,8 @@ def test_ganti_type_name_membatalkan_verifikasi(db):  # noqa: F811
     db.execute("UPDATE analisis.versi_lapisan SET tanggal_rekaman_csw = '2026-01-01' WHERE lapisan_id = %s", (lid,))
     sinkron("geonode:x_ar_5k")
     assert db.execute("SELECT status_kategori, diverifikasi_oleh, skala, sumber_skala FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone() == ("usulan", None, 5000, "nama_layer")
-    assert db.execute("SELECT tanggal_rekaman_csw FROM analisis.versi_lapisan WHERE lapisan_id = %s", (lid,)).fetchone()[0] is None  # diunduh ulang saat cek
+    # L7: isi layer lama tidak boleh dipakai; cek berikutnya mengunduh ulang walau tanggal CSW sama
+    assert ambil.versi_aktif(db, lid) is None and ambil._terakhir(db, lid) is None
 
 
 def test_pengganti_tidak_berlipat_dan_memicu_gabungan(db):  # noqa: F811
@@ -343,3 +344,122 @@ def test_hentikan_mengembalikan_tugas_berjalan():
         hapus()
         cek.close()
         antrean._dilepas = None
+
+
+# --- perbaikan review Tahap 4: visibilitas dan konsistensi verifikasi ------------------
+def dua_proses_terverifikasi(db):
+    h, _ = lapisan(db, "h", BAHAYA, periode=2023)
+    i, _ = lapisan(db, "i", BAHAYA, periode=2024)
+    a, b = jalankan(db, h), jalankan(db, i)
+    for p in (a, b):
+        admin.verifikasi_proses(db, p, "a")
+    g = gabungan.buat(db, "deret_kejadian", [a, b], 10)
+    admin.verifikasi_gabungan(db, g, "a")
+    return h, i, a, b, g
+
+
+@pytest.mark.parametrize("ubah", [{"skala": 1000}, {"periode_label": "lain"}, {"subkategori": "lain"}])
+def test_h1_ubah_lapisan_mengarsipkan_hasil_lama(klien, db, ubah):  # noqa: F811
+    h, _, a, b, g = dua_proses_terverifikasi(db)
+    r = klien.patch(f"/api/analisis/lapisan/{h}", json={"oleh": "a", "verifikasi": True, **ubah}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert (status(db, "proses", a), status(db, "gabungan", g), status(db, "proses", b)) == ("diarsipkan", "diarsipkan", "terverifikasi")
+    assert klien.get(f"/api/analisis/proses/{a}/ringkasan").status_code == 404
+
+
+def test_h1_verifikasi_tanpa_perubahan_tidak_mengarsipkan(klien, db):  # noqa: F811
+    h, _, a, _, g = dua_proses_terverifikasi(db)
+    r = klien.patch(f"/api/analisis/lapisan/{h}", json={"oleh": "a", "verifikasi": True, "skala": 25000}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert (status(db, "proses", a), status(db, "gabungan", g)) == ("terverifikasi", "terverifikasi")
+
+
+def test_h1_ganti_pemetaan_kelas_lewat_cli_mengarsipkan(db):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA, sifat="zona", berkelas=True, status="usulan", atribut=[{"k": "Sedang"}])
+    admin.petakan_kelas(db, h, {"Sedang": "sedang"}, "s", "a")
+    admin.verifikasi_kategori(db, h, "a")
+    pid = jalankan(db, h)
+    admin.petakan_kelas(db, h, {"Sedang": "sedang"}, "sumber lain", "b")
+    assert status(db, "proses", pid) == "draf"
+    admin.petakan_kelas(db, h, {"Sedang": "tinggi"}, "s", "a")
+    assert status(db, "proses", pid) == "diarsipkan"
+
+
+@pytest.mark.parametrize("rt", [False, True])
+def test_h2_nama_wilayah_hanya_bila_batas_terverifikasi(klien, db, rt):  # noqa: F811
+    db.execute("UPDATE analisis.lapisan SET status_kategori = 'terverifikasi' WHERE type_name LIKE 'geonode:batas_administrasi_%%'")
+    kaitan.susun_wilayah(db)
+    if hitung._versi_wilayah(db) is None:
+        pytest.skip("batas wilayah belum terambil di dev")
+    x, y = db.execute("SELECT ST_X(pusat_footprint), ST_Y(pusat_footprint) FROM core.bangunan WHERE footprint IS NOT NULL ORDER BY id LIMIT 1").fetchone()
+    h, _ = lapisan(db, "h", [kotak(x - 700000 - 200, y - 20000 - 200, x - 700000 + 200, y - 20000 + 200)])
+    pid = jalankan(db, h)
+    admin.verifikasi_proses(db, pid, "a")
+    url = f"/api/analisis/proses/{pid}"
+    kel = klien.get(url + "/objek").json()["objek"][0]["kelurahan"]
+    assert kel and klien.get(url + "/ringkasan").json()["wilayah"]["rt"]
+    awalan = "geonode:batas_administrasi_kelurahan_" + ("rt%%" if rt else "%%")
+    kecuali = "" if rt else " AND l.type_name NOT LIKE 'geonode:batas_administrasi_kelurahan_rt%%'"
+    db.execute(f"UPDATE analisis.lapisan l SET status_kategori = 'usulan' WHERE l.type_name LIKE '{awalan}'{kecuali}")
+    w = klien.get(url + "/ringkasan").json()["wilayah"]
+    o = klien.get(url + "/objek").json()["objek"][0]
+    assert w["rt"] == [] and o["rt"] is None
+    if rt:
+        assert w["kelurahan"] and o["kelurahan"] == kel
+    else:
+        assert w["kelurahan"] == w["kecamatan"] == [] and o["kelurahan"] is None and o["kecamatan"] is None
+        assert klien.get(url + "/objek", params={"kelurahan": kel}).json()["total"] == 0
+        assert kel not in klien.get(url + "/csv").text
+        assert klien.get(url + "/objek", headers=ADMIN).json()["objek"][0]["kelurahan"] == kel
+
+
+def test_m1_verifikasi_proses_baru_mengarsipkan_yang_lama(klien, db):  # noqa: F811
+    db.execute("DELETE FROM analisis.antrean")
+    h, _, a, b, _ = dua_proses_terverifikasi(db)
+    t, _ = lapisan(db, "t", [kotak(90, 90, 100, 100)], kategori="lainnya")
+    lain_target = jalankan(db, h, t)
+    admin.verifikasi_proses(db, lain_target, "a")
+    assert status(db, "proses", a) == "terverifikasi"  # target berbeda tidak saling mengganti
+    ulang = jalankan(db, h)  # manual, tanpa menggantikan_proses_id
+    admin.verifikasi_proses(db, ulang, "a")
+    assert (status(db, "proses", a), status(db, "proses", ulang), status(db, "proses", lain_target)) == ("diarsipkan", "terverifikasi", "terverifikasi")
+    assert db.execute("SELECT parameter->'proses_ids' FROM analisis.antrean WHERE jenis_tugas = 'gabungan'").fetchone()[0] == [ulang, b]
+
+
+def test_m2_gabungan_dengan_proses_tidak_terverifikasi_sedang_diperbarui(klien, db):  # noqa: F811
+    h, _, a, _, g = dua_proses_terverifikasi(db)
+    admin.verifikasi_proses(db, jalankan(db, h), "a")  # a diarsipkan karena diganti
+    for x in ("ringkasan", "warna", "csv"):
+        r = klien.get(f"/api/analisis/gabungan/{g}/{x}")
+        assert r.status_code == 200 and r.json() == {"id": g, "status": "sedang diperbarui"}, (x, r.text[:200])
+    daftar = [x for x in klien.get("/api/analisis/gabungan").json()["gabungan"] if x["id"] == g]
+    assert daftar == [{"id": g, "status": "sedang diperbarui"}]
+    assert "objek" in klien.get(f"/api/analisis/gabungan/{g}/warna", headers=ADMIN).json()
+
+
+def test_l4_draf_usang_ditolak(db):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA)
+    lama = jalankan(db, h)
+    versi(db, h, [kotak(0, 0, 300, 300)])
+    with pytest.raises(hitung.Ditolak, match="versi"):
+        admin.verifikasi_proses(db, lama, "a")
+    t, _ = lapisan(db, "t", BAHAYA, kategori="lainnya")
+    dengan_target = jalankan(db, h, t)
+    versi(db, t, [kotak(0, 0, 50, 50)])
+    with pytest.raises(hitung.Ditolak, match="versi"):
+        admin.verifikasi_proses(db, dengan_target, "a")
+    bangunan = jalankan(db, h)
+    db.execute("UPDATE analisis.proses SET hash_target = repeat('0', 64) WHERE id = %s", (bangunan,))
+    with pytest.raises(hitung.Ditolak, match="[Dd]ata bangunan"):
+        admin.verifikasi_proses(db, bangunan, "a")
+
+
+@pytest.mark.parametrize("ubah, pesan", [
+    (dict(berkelas=True, sifat="zona"), "pemetaan kelas"), (dict(skala=None), "skala"), (dict(jenis="titik"), "poligon"),
+    (dict(sifat=None), "sifat"), (dict(sifat="kejadian"), "periode"),
+])
+def test_l5_verifikasi_lapisan_bahaya_harus_lengkap(db, ubah, pesan):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA, status="usulan", **ubah)
+    with pytest.raises(ValueError, match=pesan):
+        admin.verifikasi_kategori(db, h, "a")
+    assert db.execute("SELECT status_kategori FROM analisis.lapisan WHERE id = %s", (h,)).fetchone()[0] == "usulan"

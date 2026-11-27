@@ -105,17 +105,37 @@ def _proses(conn, pid: int, admin_: bool, *, selesai: bool = False) -> dict:
     return {**p, **_label(p)}
 
 
-_TAMPAK_GABUNGAN = ("g.status = 'terverifikasi' AND NOT EXISTS (SELECT 1 FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id = p.versi_bahaya_id "
-                    "JOIN analisis.lapisan l ON l.id = v.lapisan_id WHERE p.id = ANY(g.proses_ids) AND l.status_kategori <> 'terverifikasi')")
+# publik: gabungan terverifikasi yang semua prosesnya tampak; selain itu hanya status "sedang diperbarui", tanpa angka
+_UTUH = ("NOT EXISTS (SELECT 1 FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id = p.versi_bahaya_id JOIN analisis.lapisan l ON l.id = v.lapisan_id "
+         "WHERE p.id = ANY(g.proses_ids) AND (p.status <> 'terverifikasi' OR l.status_kategori <> 'terverifikasi'))")
+DIPERBARUI = "sedang diperbarui"
 _GABUNGAN = ("SELECT g.id, g.jenis, g.judul, g.proses_ids, g.ambang::float8 AS ambang, g.status, g.waktu_dibuat, g.waktu_verifikasi "
              "FROM analisis.gabungan g ")
 
 
+def _daftar(conn, admin_: bool, gid: int | None = None) -> list[dict]:
+    q = _GABUNGAN.replace(" FROM", f", {_UTUH} AS utuh FROM") + "WHERE (%(g)s::int IS NULL OR g.id = %(g)s)"
+    hasil = _baris(conn.execute(q + ("" if admin_ else " AND g.status = 'terverifikasi'") + " ORDER BY g.id DESC", {"g": gid}))
+    return [x if admin_ or x.pop("utuh") else {"id": x["id"], "status": DIPERBARUI} for x in hasil]
+
+
 def _gabungan(conn, gid: int, admin_: bool) -> dict:
-    baris = _baris(conn.execute(_GABUNGAN + "WHERE g.id = %s" + ("" if admin_ else f" AND {_TAMPAK_GABUNGAN}"), (gid,)))
+    baris = _daftar(conn, admin_, gid)
     if not baris:
         raise HTTPException(404, "Gabungan tidak ditemukan.")
     return baris[0]
+
+
+def _wilayah_tampak(conn, vw: int | None, admin_: bool) -> tuple[bool, bool]:
+    """(kelurahan/kecamatan boleh tampil, RT boleh tampil): publik hanya bila lapisan batasnya MASIH terverifikasi."""
+    if admin_:
+        return True, True
+    baris = conn.execute("SELECT lk.status_kategori = 'terverifikasi', COALESCE(lr.status_kategori = 'terverifikasi', false) FROM analisis.versi_wilayah w "
+                         "JOIN analisis.versi_lapisan k ON k.id = w.versi_kelurahan_id JOIN analisis.lapisan lk ON lk.id = k.lapisan_id "
+                         "LEFT JOIN analisis.versi_lapisan r ON r.id = w.versi_rt_id LEFT JOIN analisis.lapisan lr ON lr.id = r.lapisan_id WHERE w.id = %s",
+                         (vw,)).fetchone()
+    kel, rt = baris or (False, False)
+    return kel, kel and rt
 
 
 # --- baca ----------------------------------------------------------------------------
@@ -149,20 +169,31 @@ def ringkasan(pid: Id, admin_: Peran, ambang: Literal["1", "10", "25", "50"] = "
     with buka() as c:
         p = _proses(c, pid, admin_)
         angka = hitung.ringkasan(c, pid, ambang=int(ambang))
+        kel_ok, rt_ok = _wilayah_tampak(c, p["versi_wilayah_id"], admin_)
+    if "wilayah" in angka:
+        for tingkat, boleh in (("kecamatan", kel_ok), ("kelurahan", kel_ok), ("rt", rt_ok)):
+            if not boleh:
+                angka["wilayah"][tingkat] = []
     if "bersinggungan" not in angka:  # antre/gagal: status saja, tanpa angka
         return {"id": pid, "status": p["status"], "judul": p["judul"], **({"peringatan": p["peringatan"]} if admin_ else {})}
     return {**p, **angka}
 
 
 def _objek_sql(*, kelurahan: bool = False) -> str:
-    return ("SELECT o.id_target AS id, o.zona_keyakinan AS zona, o.persen, o.luas_tumpang_m2, o.panjang_tumpang_m, o.pusat_di_dalam, o.kelas, w.kelurahan, w.kecamatan, w.rt "
+    return ("SELECT o.id_target AS id, o.zona_keyakinan AS zona, o.persen, o.luas_tumpang_m2, o.panjang_tumpang_m, o.pusat_di_dalam, o.kelas, "
+            "CASE WHEN %(kel_ok)s THEN w.kelurahan END AS kelurahan, CASE WHEN %(kel_ok)s THEN w.kecamatan END AS kecamatan, CASE WHEN %(rt_ok)s THEN w.rt END AS rt "
             "FROM analisis.hasil_objek o LEFT JOIN analisis.wilayah_bangunan w ON w.versi_wilayah_id = %(vw)s::int AND w.id_bangunan = o.id_target "
             "WHERE o.proses_id = %(pid)s AND (o.zona_keyakinan = 'sekitar' OR o.persen IS NULL OR o.persen >= %(ambang)s::float8 - 1e-9) "
-            + ("AND w.kelurahan = %(kel)s " if kelurahan else "") + "ORDER BY o.id_target")
+            + ("AND %(kel_ok)s AND w.kelurahan = %(kel)s " if kelurahan else "") + "ORDER BY o.id_target")
 
 
-def _semua_objek(conn, p: dict, ambang: float) -> list[tuple]:
-    return conn.execute(_objek_sql(), {"vw": p["versi_wilayah_id"], "pid": p["id"], "ambang": ambang}).fetchall()
+def _par_objek(conn, p: dict, ambang: float, admin_: bool) -> dict:
+    kel_ok, rt_ok = _wilayah_tampak(conn, p["versi_wilayah_id"], admin_)
+    return {"vw": p["versi_wilayah_id"], "pid": p["id"], "ambang": ambang, "kel_ok": kel_ok, "rt_ok": rt_ok}
+
+
+def _semua_objek(conn, p: dict, ambang: float, admin_: bool) -> list[tuple]:
+    return conn.execute(_objek_sql(), _par_objek(conn, p, ambang, admin_)).fetchall()
 
 
 @publik.get("/proses/{pid}/objek")
@@ -171,7 +202,7 @@ def objek(pid: Id, admin_: Peran, ambang: Ambang = 10, kelurahan: Annotated[str 
     with buka() as c:
         p = _proses(c, pid, admin_, selesai=True)
         q = _objek_sql(kelurahan=kelurahan is not None)
-        par = {"vw": p["versi_wilayah_id"], "pid": pid, "ambang": ambang, "kel": kelurahan, "n": HALAMAN, "o": (halaman - 1) * HALAMAN}
+        par = {**_par_objek(c, p, ambang, admin_), "kel": kelurahan, "n": HALAMAN, "o": (halaman - 1) * HALAMAN}
         total = c.execute(f"SELECT count(*) FROM ({q}) s", par).fetchone()[0]
         isi = _baris(c.execute(q + " LIMIT %(n)s OFFSET %(o)s", par))
     return {"proses_id": pid, "status": p["status"], "ambang": ambang, "halaman": halaman, "per_halaman": HALAMAN, "total": total, "objek": isi}
@@ -182,7 +213,7 @@ def warna(pid: Id, admin_: Peran, ambang: Ambang = 10):
     """{id: [zona, persen, [kelas]]}"""
     with buka() as c:
         p = _proses(c, pid, admin_, selesai=True)
-        baris = _semua_objek(c, p, ambang)
+        baris = _semua_objek(c, p, ambang, admin_)
     return {"proses_id": pid, "status": p["status"], "ambang": ambang, "objek": {r[0]: [r[1], None if r[2] is None else round(r[2], 1), r[6]] for r in baris}}
 
 
@@ -214,7 +245,7 @@ def _csv(nama: str, kolom: list[str], baris: list[tuple]) -> StreamingResponse:
 def csv_proses(pid: Id, admin_: Peran, ambang: Ambang = 10):
     with buka() as c:
         p = _proses(c, pid, admin_, selesai=True)
-        isi = _semua_objek(c, p, ambang)
+        isi = _semua_objek(c, p, ambang, admin_)
     kolom = ["id", "zona", "persen", "luas_tumpang_m2", "panjang_tumpang_m", "pusat_di_dalam", "kelas", "kelurahan", "kecamatan", "rt",
              "proses_id", "status", "lapisan", "versi_hash", "waktu_ambil", "ambang", "catatan"]
     asal = (pid, p["status"], p["lapisan"], p["versi_hash"], p["waktu_ambil"].isoformat(), ambang, p["catatan"])
@@ -224,13 +255,15 @@ def csv_proses(pid: Id, admin_: Peran, ambang: Ambang = 10):
 @publik.get("/gabungan")
 def daftar_gabungan(admin_: Peran):
     with buka() as c:
-        return {"gabungan": _baris(c.execute(_GABUNGAN + ("" if admin_ else f"WHERE {_TAMPAK_GABUNGAN} ") + "ORDER BY g.id DESC"))}
+        return {"gabungan": _daftar(c, admin_)}
 
 
 @publik.get("/gabungan/{gid}/ringkasan")
 def ringkasan_gabungan(gid: Id, admin_: Peran):
     with buka() as c:
         g = _gabungan(c, gid, admin_)
+        if g["status"] == DIPERBARUI:
+            return g
         jumlah = dict(c.execute("SELECT jumlah, count(*) FROM analisis.profil_bangunan WHERE gabungan_id = %s GROUP BY 1 ORDER BY 1", (gid,)).fetchall())
         matriks = [{"kombinasi": list(k), "bangunan": n} for k, n in sorted(gabungan.matriks(c, gid).items())]
     return {**g, "per_jumlah": jumlah, "matriks": matriks, "catatan": "Profil, bukan skor risiko; per bangunan bersifat indikatif."}
@@ -245,6 +278,8 @@ def warna_gabungan(gid: Id, admin_: Peran):
     """{id: jumlah periode/bahaya}"""
     with buka() as c:
         g = _gabungan(c, gid, admin_)
+        if g["status"] == DIPERBARUI:
+            return g
         return {"gabungan_id": gid, "status": g["status"], "objek": {r[0]: r[1] for r in _profil(c, gid)}}
 
 
@@ -252,6 +287,8 @@ def warna_gabungan(gid: Id, admin_: Peran):
 def csv_gabungan(gid: Id, admin_: Peran):
     with buka() as c:
         g = _gabungan(c, gid, admin_)
+        if g["status"] == DIPERBARUI:
+            return g
         isi = _profil(c, gid)
     kolom = ["id", "jumlah", "bahaya", "periode", "gabungan_id", "jenis", "status", "ambang", "proses_ids"]
     asal = (gid, g["jenis"], g["status"], g["ambang"], g["proses_ids"])
@@ -345,9 +382,16 @@ def cek_pembaruan(lid: Id, body: CekIn | None = None):
     return {"status": "antre"}
 
 
+def _pengaturan(conn, lid: int) -> tuple:
+    """Kolom yang memengaruhi angka atau label hasil."""
+    return conn.execute("SELECT kategori, subkategori, sifat, berkelas, skala, periode_mulai, periode_selesai, periode_label, periode_parsial, "
+                        "pemetaan_atribut, pemetaan_kelas->'kode' FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone()
+
+
 @tulis.patch("/lapisan/{lid}")
 def ubah_lapisan(lid: Id, body: LapisanPatch):
-    """Perubahan apa pun membatalkan verifikasi, kecuali diverifikasi ulang dalam permintaan yang sama."""
+    """Perubahan apa pun membatalkan verifikasi, kecuali diverifikasi ulang dalam permintaan yang sama.
+    Bila nilainya benar-benar berubah, proses dan gabungan yang memakai lapisan ini diarsipkan."""
     ubah = body.model_dump(exclude_unset=True, exclude={"oleh", "verifikasi", "pemetaan_kelas"})
     if "pemetaan_atribut" in ubah:
         ubah["pemetaan_atribut"] = json.dumps(ubah["pemetaan_atribut"] or {})
@@ -355,6 +399,7 @@ def ubah_lapisan(lid: Id, body: LapisanPatch):
         ubah["sumber_skala"] = "admin"
     with buka() as c:
         _ada_lapisan(c, lid)
+        sebelum = _pengaturan(c, lid)
         if ubah or body.pemetaan_kelas:
             kolom = "".join(f"{k} = %s, " for k in ubah)  # nama kolom dari model, bukan masukan
             c.execute(f"UPDATE analisis.lapisan SET {kolom}status_kategori = 'usulan', diverifikasi_oleh = NULL, waktu_verifikasi = NULL WHERE id = %s",
@@ -366,6 +411,8 @@ def ubah_lapisan(lid: Id, body: LapisanPatch):
                 admin.verifikasi_kategori(c, lid, body.oleh)
         except ValueError as err:
             raise hitung.Ditolak(str(err)) from None
+        if _pengaturan(c, lid) != sebelum:
+            admin.arsipkan_lapisan(c, lid)
         status = c.execute("SELECT status_kategori FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone()[0]
     return {"id": lid, "status_kategori": status}
 

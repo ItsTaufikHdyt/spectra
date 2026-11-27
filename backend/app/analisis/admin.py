@@ -14,12 +14,14 @@ from datetime import date
 
 from ..statistik import DP  # noqa: F401 — menambahkan data-pipeline/db ke sys.path
 from . import antrean
+from .ambil import hash_bangunan, versi_aktif
+from .aturan import alasan_ditolak_sebagai_bahaya
 from .hitung import Ditolak
 
 
 def petakan_kelas(conn, lapisan_id: int, kode: dict[str, str], sumber: str, oleh: str) -> None:
     """Simpan arti kode kelas. Semua kode di versi aktif harus berlabel."""
-    kolom = conn.execute("SELECT pemetaan_atribut->>'kelas' FROM analisis.lapisan WHERE id = %s AND berkelas", (lapisan_id,)).fetchone()
+    kolom = conn.execute("SELECT pemetaan_atribut->>'kelas', pemetaan_kelas->'kode' FROM analisis.lapisan WHERE id = %s AND berkelas", (lapisan_id,)).fetchone()
     if not kolom or not kolom[0]:
         raise ValueError(f"Lapisan {lapisan_id} bukan lapisan berkelas dengan kolom kelas.")
     if not (sumber.strip() and oleh.strip() and kode and all(v.strip() for v in kode.values())):
@@ -32,15 +34,28 @@ def petakan_kelas(conn, lapisan_id: int, kode: dict[str, str], sumber: str, oleh
         raise ValueError(f"Nilai kelas tanpa label: {sorted(map(str, asing))}.")
     pemetaan = {"kode": kode, "sumber_konfirmasi": sumber, "tanggal": date.today().isoformat(), "oleh": oleh}
     conn.execute("UPDATE analisis.lapisan SET pemetaan_kelas = %s::jsonb WHERE id = %s", (json.dumps(pemetaan, ensure_ascii=False), lapisan_id))
+    if kolom[1] is not None and kolom[1] != kode:  # label lama tersimpan di hasil
+        arsipkan_lapisan(conn, lapisan_id)
+
+
+def arsipkan_lapisan(conn, lapisan_id: int) -> None:
+    """Pengaturan lapisan berubah: semua proses yang memakainya (dan gabungannya) tidak boleh tampil lagi."""
+    pakai = ("SELECT p.id FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id IN (p.versi_bahaya_id, p.versi_target_id) "
+             "WHERE v.lapisan_id = %s")
+    conn.execute(f"WITH g AS (UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE proses_ids && ARRAY({pakai})) "
+                 f"UPDATE analisis.proses SET status = 'diarsipkan' WHERE status <> 'diarsipkan' AND id IN ({pakai})", (lapisan_id, lapisan_id))
 
 
 def verifikasi_kategori(conn, lapisan_id: int, oleh: str) -> None:
     if not oleh.strip():
         raise ValueError("Nama admin tidak boleh kosong.")
+    cur = conn.execute("SELECT * FROM analisis.lapisan WHERE id = %s", (lapisan_id,))
+    lapisan = cur.fetchone()
+    if lapisan is None:
+        raise ValueError(f"Lapisan {lapisan_id} tidak ada.")
+    _periksa_lengkap(dict(zip([k.name for k in cur.description], lapisan)))
     baris = conn.execute("UPDATE analisis.lapisan SET status_kategori = 'terverifikasi', diverifikasi_oleh = %s, waktu_verifikasi = now() "
                          "WHERE id = %s RETURNING kategori", (oleh, lapisan_id)).fetchone()
-    if baris is None:
-        raise ValueError(f"Lapisan {lapisan_id} tidak ada.")
     if baris[0] == "wilayah":
         antrean.tambah(conn, "wilayah", {})
 
@@ -52,23 +67,32 @@ def _nama(oleh: str) -> str:
 
 
 def verifikasi_proses(conn, proses_id: int, oleh: str) -> None:
-    """draf -> terverifikasi. Proses yang digantikan diarsipkan dan gabungan yang memakainya diantrekan ulang."""
-    p = conn.execute("SELECT p.status, p.menggantikan_proses_id, lb.status_kategori, COALESCE(lt.status_kategori, 'terverifikasi') FROM analisis.proses p "
+    """draf -> terverifikasi. Proses terverifikasi lain atas lapisan dan target yang sama diarsipkan; gabungannya diantrekan ulang."""
+    p = conn.execute("SELECT p.status, p.jenis_target, p.versi_bahaya_id, p.versi_target_id, p.hash_target, lb.id, lt.id, lb.status_kategori, "
+                     "COALESCE(lt.status_kategori, 'terverifikasi') FROM analisis.proses p "
                      "JOIN analisis.versi_lapisan vb ON vb.id = p.versi_bahaya_id JOIN analisis.lapisan lb ON lb.id = vb.lapisan_id "
                      "LEFT JOIN analisis.versi_lapisan vt ON vt.id = p.versi_target_id LEFT JOIN analisis.lapisan lt ON lt.id = vt.lapisan_id "
-                     "WHERE p.id = %s FOR UPDATE OF p", (proses_id,)).fetchone()
+                     "WHERE p.id = %s FOR UPDATE OF p, lb", (proses_id,)).fetchone()  # lb: verifikasi serentak berurutan
     if p is None:
         raise Ditolak(f"Proses {proses_id} tidak ada.")
-    if p[0] != "draf":
-        raise Ditolak(f"Hanya proses berstatus draf yang dapat diverifikasi (status sekarang: {p[0]}).")
-    if p[2:] != ("terverifikasi", "terverifikasi"):
+    status, jenis_target, vb, vt, hash_target, lapisan_bahaya, lapisan_target = p[:7]
+    if status != "draf":
+        raise Ditolak(f"Hanya proses berstatus draf yang dapat diverifikasi (status sekarang: {status}).")
+    if p[7:] != ("terverifikasi", "terverifikasi"):
         raise Ditolak("Kategori lapisan bahaya atau target tidak lagi terverifikasi.")
+    if versi_aktif(conn, lapisan_bahaya)[0] != vb or (vt and versi_aktif(conn, lapisan_target)[0] != vt):
+        raise Ditolak("Draf usang: sumber sudah punya versi yang lebih baru. Jalankan ulang prosesnya.")
+    if jenis_target == "bangunan" and hash_bangunan(conn) != hash_target:
+        raise Ditolak("Draf usang: data bangunan sudah berubah. Jalankan ulang prosesnya.")
     conn.execute("UPDATE analisis.proses SET status = 'terverifikasi', diverifikasi_oleh = %s, waktu_verifikasi = now() WHERE id = %s", (_nama(oleh), proses_id))
-    lama = p[1]
-    if lama and conn.execute("UPDATE analisis.proses SET status = 'diarsipkan' WHERE id = %s AND status = 'terverifikasi'", (lama,)).rowcount:
-        for jenis, ids, ambang in conn.execute("SELECT jenis, proses_ids, ambang::float8 FROM analisis.gabungan WHERE %s = ANY(proses_ids) AND status <> 'diarsipkan'",
-                                               (lama,)).fetchall():
-            antrean.tambah(conn, "gabungan", {"jenis": jenis, "proses_ids": [proses_id if i == lama else i for i in ids], "ambang": ambang})
+    lama = [r[0] for r in conn.execute(
+        "UPDATE analisis.proses p SET status = 'diarsipkan' FROM analisis.versi_lapisan vb WHERE vb.id = p.versi_bahaya_id AND vb.lapisan_id = %s "
+        "AND p.status = 'terverifikasi' AND p.id <> %s AND p.jenis_target = %s "
+        "AND (SELECT v.lapisan_id FROM analisis.versi_lapisan v WHERE v.id = p.versi_target_id) IS NOT DISTINCT FROM %s::int RETURNING p.id",
+        (lapisan_bahaya, proses_id, jenis_target, lapisan_target)).fetchall()]
+    for jenis, ids, ambang in conn.execute("SELECT jenis, proses_ids, ambang::float8 FROM analisis.gabungan WHERE proses_ids && %s::int[] AND status <> 'diarsipkan'",
+                                           (lama,)).fetchall():
+        antrean.tambah(conn, "gabungan", {"jenis": jenis, "proses_ids": [proses_id if i in lama else i for i in ids], "ambang": ambang})
 
 
 def arsipkan_proses(conn, proses_id: int) -> None:
@@ -95,6 +119,20 @@ def verifikasi_gabungan(conn, gabungan_id: int, oleh: str) -> None:
 def arsipkan_gabungan(conn, gabungan_id: int) -> None:
     if not conn.execute("UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE id = %s AND status <> 'diarsipkan'", (gabungan_id,)).rowcount:
         raise Ditolak(f"Gabungan {gabungan_id} tidak ada atau sudah diarsipkan.")
+
+
+def _periksa_lengkap(lapisan: dict) -> None:
+    """Lapisan bahaya hanya boleh diverifikasi bila sudah bisa dipakai."""
+    if lapisan["kategori"] != "bahaya":
+        return
+    if alasan := alasan_ditolak_sebagai_bahaya({**lapisan, "status_kategori": "terverifikasi"}):
+        raise ValueError(alasan)
+    if not lapisan["skala"]:
+        raise ValueError("Lapisan bahaya belum punya skala.")
+    if not lapisan["sifat"]:
+        raise ValueError("Lapisan bahaya belum punya sifat (kejadian/zona).")
+    if lapisan["sifat"] == "kejadian" and not lapisan["periode_label"]:
+        raise ValueError("Lapisan kejadian belum punya label periode.")
 
 
 def main(argv: list[str]) -> int:
