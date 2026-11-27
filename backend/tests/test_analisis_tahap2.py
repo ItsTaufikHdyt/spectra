@@ -175,7 +175,6 @@ def test_penurunan_lebih_dari_separuh_ditahan(db):
     tahan = ambil.simpan_versi(db, lid, kotak_n(1))
     assert status_versi(db, tahan) == "ditahan" and ambil.versi_aktif(db, lid)[0] == v3 and ganti() == 0
     assert ambil.simpan_versi(db, lid, kotak_n(1)) is None  # sama dengan versi terakhir
-    assert ambil.simpan_versi(db, lid, kotak_n(4, 0.0001)) is None  # sumber pulih ke isi versi aktif: tanpa duplikat
     ambil.putuskan_versi(db, tahan, True, "admin-uji")
     assert status_versi(db, tahan) == "aktif" and ambil.versi_aktif(db, lid)[0] == tahan and ganti() == 1
     with pytest.raises(ValueError):

@@ -26,7 +26,24 @@ def unduh_wfs(type_name: str) -> list[dict]:
     cfg = {"id": type_name, "layer": None, "url": WFS_URL, "typename": type_name, "srs": "EPSG:4326", "page_size": HALAMAN, "jeda_s": JEDA_S,
            "sort_by": "fid" if any(a.get("name") == "fid" for a in ambil_skema(type_name)) else None}
     adapter = Wfs(cfg, raw_root=None, http_opts={**geoportal.HTTP, "timeout": TIMEOUT_S}, kelurahan_map={})
-    return [f for halaman in adapter.fetch() for f in halaman["features"]]
+    halaman = adapter.fetch()
+    return verifikasi_unduhan(type_name, [f for h in halaman for f in h["features"]], halaman[-1].get("numberMatched"), halaman=HALAMAN)
+
+
+class UnduhanTidakSah(ValueError):
+    """Hasil paging tidak dapat dipercaya: tidak dibuat versi."""
+
+
+def verifikasi_unduhan(type_name: str, fitur: list[dict], matched, *, halaman: int) -> list[dict]:
+    """Jumlah = numberMatched dan id_asli unik; tanpa kunci hanya boleh bila muat satu halaman."""
+    if matched != len(fitur):
+        raise UnduhanTidakSah(f"{type_name}: menerima {len(fitur)} fitur, numberMatched={matched}")
+    kunci = [k for k in map(id_asli, fitur) if k is not None]
+    if len(set(kunci)) != len(kunci):
+        raise UnduhanTidakSah(f"{type_name}: id_asli ganda ({len(kunci) - len(set(kunci))}); urutan halaman tidak stabil atau kunci tidak unik")
+    if len(fitur) > halaman and len(kunci) != len(fitur):
+        raise UnduhanTidakSah(f"{type_name}: lebih dari satu halaman tetapi tidak semua fitur punya kunci")
+    return fitur
 
 
 def _teks(x) -> str:
@@ -63,8 +80,14 @@ def versi_aktif(conn, lapisan_id: int):
 
 
 def _terakhir(conn, lapisan_id: int):
+    """Versi terbaru yang belum usang (isi versi usang boleh ditawarkan lagi)."""
     return conn.execute("SELECT id, hash, tanggal_rekaman_csw, waktu_cek < now() - interval '7 days' FROM analisis.versi_lapisan "
-                        "WHERE lapisan_id = %s ORDER BY id DESC LIMIT 1", (lapisan_id,)).fetchone()
+                        "WHERE lapisan_id = %s AND status <> 'usang' ORDER BY id DESC LIMIT 1", (lapisan_id,)).fetchone()
+
+
+def _usangkan(conn, lapisan_id: int, kecuali: int = 0) -> None:
+    """Pengambilan yang lebih baru berhasil: versi ditahan sebelumnya tidak boleh lagi diterima."""
+    conn.execute("UPDATE analisis.versi_lapisan SET status = 'usang' WHERE lapisan_id = %s AND status = 'ditahan' AND id <> %s", (lapisan_id, kecuali))
 
 
 def cek(conn, lapisan_id: int, *, unduh=unduh_wfs, paksa: bool = False, terima_kosong: bool = False) -> dict:
@@ -78,9 +101,9 @@ def cek(conn, lapisan_id: int, *, unduh=unduh_wfs, paksa: bool = False, terima_k
         return {"status": "tanpa_perubahan"}
     try:
         versi = simpan_versi(conn, lapisan_id, unduh(type_name), terima_kosong=terima_kosong)
-    except VersiKosong as err:  # dilempar sebelum ada tulisan apa pun
+    except (VersiKosong, UnduhanTidakSah) as err:  # dilempar sebelum ada tulisan apa pun
         conn.execute("INSERT INTO analisis.upaya_gagal (lapisan_id, alasan) VALUES (%s, %s)", (lapisan_id, str(err)))
-        return {"status": "gagal_kosong"}
+        return {"status": "gagal_kosong" if isinstance(err, VersiKosong) else "gagal_verifikasi"}
     if not versi:
         return {"status": "isi_sama"}
     ditahan = conn.execute("SELECT status = 'ditahan' FROM analisis.versi_lapisan WHERE id = %s", (versi,)).fetchone()[0]
@@ -96,6 +119,9 @@ def simpan_versi(conn, lapisan_id: int, fitur: list[dict], *, terima_kosong: boo
         raise ValueError(f"Lapisan {lapisan_id}: jenis geometri belum diketahui")
     lama, aktif, h = _terakhir(conn, lapisan_id), versi_aktif(conn, lapisan_id), hash_fitur(fitur)
     if lama and h in (lama[1], aktif and aktif[1]):
+        if aktif and h == aktif[1]:  # sumber pulih ke isi aktif
+            _usangkan(conn, lapisan_id)
+            lama = _terakhir(conn, lapisan_id)
         conn.execute("UPDATE analisis.versi_lapisan SET tanggal_rekaman_csw = %s, waktu_cek = now() WHERE id = %s", (tanggal, lama[0]))
         return None
     if not fitur and aktif and aktif[2] and not terima_kosong:  # lebih mungkin gangguan server
@@ -133,6 +159,7 @@ def simpan_versi(conn, lapisan_id: int, fitur: list[dict], *, terima_kosong: boo
     ditahan = bool(aktif) and masuk < aktif[2] / 2 and not (terima_kosong and not fitur)
     conn.execute("UPDATE analisis.versi_lapisan SET jumlah_fitur = %s, jumlah_diperbaiki = %s, jumlah_gagal = %s, ringkasan_perubahan = %s::jsonb, status = %s WHERE id = %s",
                  (masuk, diperbaiki, gagal, json.dumps(_perubahan(conn, aktif[0], versi)) if aktif else None, "ditahan" if ditahan else "aktif", versi))
+    _usangkan(conn, lapisan_id, versi)
     if not ditahan:
         _lanjutan(conn, lapisan_id, versi)
     return versi
@@ -154,7 +181,8 @@ def putuskan_versi(conn, versi_id: int, terima: bool, oleh: str) -> None:
     if not baris or baris[1] != "ditahan":
         raise ValueError(f"Versi {versi_id} tidak sedang ditahan")
     aktif = versi_aktif(conn, baris[0])
-    if terima and aktif and aktif[0] > versi_id:
+    terakhir = conn.execute("SELECT max(id) FROM analisis.versi_lapisan WHERE lapisan_id = %s AND status = 'ditahan'", (baris[0],)).fetchone()[0]
+    if terima and (versi_id != terakhir or (aktif and aktif[0] > versi_id)):
         raise ValueError(f"Versi {versi_id} sudah usang: ada versi aktif yang lebih baru ({aktif[0]})")
     conn.execute("UPDATE analisis.versi_lapisan SET status = %s, diputuskan_oleh = %s, waktu_keputusan = now() WHERE id = %s",
                  ("aktif" if terima else "ditolak", oleh, versi_id))
@@ -171,11 +199,11 @@ def _perubahan(conn, lama: int, baru: int) -> dict:
     return {"ditambah": len(b.keys() - a.keys()), "dihapus": len(a.keys() - b.keys()), "berubah": sum(a[k] != b[k] for k in a.keys() & b.keys())}
 
 
-def hash_bangunan(conn) -> str:
+def hash_bangunan(conn, tabel: str = "core.bangunan") -> str:
     """Sidik data bangunan yang dipakai sebagai target: ID + geometri tapak (tanpa tapak: LoD2).
     Deterministik: urutan ID biner (COLLATE "C") dan koordinat 3 desimal (1 mm, EPSG:32650)."""
     return conn.execute("SELECT encode(sha256(convert_to(string_agg(id || ':' || COALESCE(md5(ST_AsEWKT(COALESCE(footprint, geometri_lod2), 3)), ''), ',' ORDER BY id COLLATE \"C\"), 'UTF8')), 'hex') "
-                        "FROM core.bangunan").fetchone()[0]
+                        f"FROM {tabel}").fetchone()[0]  # nama tabel dari kode (tes memakai tabel TEMP), bukan masukan
 
 
 def _proses_ulang(conn, lapisan_id: int, versi: int) -> None:

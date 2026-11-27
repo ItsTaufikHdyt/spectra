@@ -20,12 +20,33 @@ import sys
 import threading
 from datetime import datetime, timedelta, timezone
 
+import psycopg
+
 from ..statistik import DP  # menambahkan data-pipeline/db ke sys.path
 
 log = logging.getLogger("analisis")
 WITA = timezone(timedelta(hours=8))
 KUNCI = 7_241_008  # nomor advisory lock pekerja
 JEDA_KOSONG_S = 10
+MAKS_PERCOBAAN = 3
+JEDA_ULANG_S = 60  # percobaan ke-n gagal sementara -> tunggu 60 x 5^(n-1) detik
+
+
+def sementara(err: Exception) -> bool:
+    """Galat yang layak dicoba lagi: jaringan/timeout/5xx/429, koneksi atau konflik database."""
+    from sources.remote_http import FetchError, ResponseTooLarge
+
+    if isinstance(err, FetchError):
+        return not isinstance(err, ResponseTooLarge) and (err.status is None or err.status == 429 or err.status >= 500)
+    return isinstance(err, (TimeoutError, ConnectionError, psycopg.OperationalError))
+
+
+def _gagal(conn, tid: int, alasan: str) -> None:
+    jenis, p = conn.execute("UPDATE analisis.antrean SET status = 'gagal', selesai = clock_timestamp(), galat = %s WHERE id = %s RETURNING jenis_tugas, parameter",
+                            (alasan[:2000], tid)).fetchone()
+    if jenis == "hitung":
+        conn.execute("UPDATE analisis.proses SET status = 'gagal', peringatan = peringatan || %s::jsonb WHERE id = %s AND status = 'antre'",
+                     (json.dumps([f"Gagal: {alasan}"[:2000]]), p["proses_id"]))
 
 
 def pukul_dua_wita(kini: datetime | None = None) -> datetime:
@@ -43,7 +64,9 @@ def tambah(conn, jenis: str, parameter: dict, *, setelah: datetime | None = None
 
 
 def pulihkan(conn) -> None:
-    """Dipanggil pemegang kunci saat mulai: 'berjalan' berarti terputus, kembalikan ke antre."""
+    """Dipanggil pemegang kunci saat mulai: 'berjalan' berarti terputus. Terputus MAKS_PERCOBAAN kali -> gagal."""
+    for (tid,) in conn.execute("SELECT id FROM analisis.antrean WHERE status = 'berjalan' AND percobaan >= %s", (MAKS_PERCOBAAN,)).fetchall():
+        _gagal(conn, tid, f"Proses terhenti saat mengerjakan tugas ini {MAKS_PERCOBAAN} kali.")
     conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL WHERE status = 'berjalan'")
 
 
@@ -70,21 +93,25 @@ def satu(conn, tugas: dict, *, simpan: bool = True) -> bool:
     """Kerjakan satu tugas jatuh tempo. False bila tidak ada. simpan=False (tes): tanpa commit."""
     commit = conn.commit if simpan else lambda: None
     baris = conn.execute(
-        "UPDATE analisis.antrean SET status = 'berjalan', mulai = now(), galat = NULL WHERE id = ("
+        "UPDATE analisis.antrean SET status = 'berjalan', mulai = now(), galat = NULL, percobaan = percobaan + 1 WHERE id = ("
         "SELECT id FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = ANY(%s) AND (jalankan_setelah IS NULL OR jalankan_setelah <= now()) "
-        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter", (list(tugas),)).fetchone()
+        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter, percobaan", (list(tugas),)).fetchone()
     if baris is None:
         commit()
         return False
     commit()
-    tid, jenis, parameter = baris
+    tid, jenis, parameter, percobaan = baris
     try:
         with conn.transaction():  # hasil tugas dan status 'selesai' tersimpan bersama, atau tidak sama sekali
             tugas[jenis](conn, parameter)
             conn.execute("UPDATE analisis.antrean SET status = 'selesai', selesai = clock_timestamp() WHERE id = %s", (tid,))
     except Exception as err:  # noqa: BLE001 — dicatat di antrean; pekerja tetap jalan
         log.warning("tugas %s (%s) gagal: %s", tid, jenis, err)
-        conn.execute("UPDATE analisis.antrean SET status = 'gagal', selesai = clock_timestamp(), galat = %s WHERE id = %s", (str(err)[:2000], tid))
+        if sementara(err) and percobaan < MAKS_PERCOBAAN:
+            conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL, galat = %s, jalankan_setelah = now() + make_interval(secs => %s) WHERE id = %s",
+                         (str(err)[:2000], JEDA_ULANG_S * 5 ** (percobaan - 1), tid))
+        else:
+            _gagal(conn, tid, str(err) or type(err).__name__)
     commit()
     return True
 
