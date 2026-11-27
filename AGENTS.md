@@ -20,7 +20,7 @@ spectra/
 │                    #   parser → PostGIS → CityJSONSeq → tyler (Docker) → processed/3dtiles/ → 04_build_master.py
 ├── backend/         # FastAPI (ADR-005). Saat ini: layer geoportal (WFS/CSW). Atribut bangunan, PostGIS, simulasi: direncanakan
 ├── scripts/         # ekspor_aset_desain/: paket aset untuk desainer (hanya membaca repo, menulis di luar repo)
-├── docs/            # remote-layers.md, simulation-contract.md, adr/ (ADR-001–006), audit/
+├── docs/            # remote-layers.md, simulation-contract.md, adr/ (ADR-001–008), rencana/, audit/
 ├── STATUS.md        # Status implementasi (sumber kebenaran)
 ├── AGENTS.md        # Dokumen ini
 └── PRD.md           # PRD & arsitektur
@@ -92,7 +92,7 @@ Skrip yang ada: `04_build_master.py` (stdlib), serta skrip GeoJSON dan sumber da
 | `./dev.sh` (root repo) | Jalankan backend (:8100) dan frontend (:3000) bersamaan; cek prasyarat dan port; Ctrl+C menghentikan keduanya. `SPECTRA_API_PORT`/`SPECTRA_WEB_PORT` mengganti port. |
 | `backend/.venv/bin/pytest backend -q` | Tes backend (tanpa jaringan; sumber terkini diuji dengan fixture di `backend/tests/fixtures/`). |
 
-**Analisis spasial (dalam pengerjaan; skema `analisis`, migrasi 0006, `backend/app/analisis/`).** `backend/.venv/bin/python -m app.analisis.katalog` (dari `backend/`) menyinkronkan katalog CSW/WFS geoportal ke `analisis.lapisan` dan `analisis.nama_wilayah` (idempoten; hanya operasi baca). Lapisan baru berstatus **usulan** sampai diverifikasi; zona berkelas (Rawan Banjir) tidak boleh dipakai sebelum `pemetaan_kelas` dikonfirmasi (`aturan.py`). Nama baku wilayah = Batas Kelurahan geoportal; semua pencocokan nama lewat `analisis.nama_wilayah`. Tabel bangunan dan tile tidak diubah oleh analisis (ADR-006).
+**Analisis spasial (dalam pengerjaan; skema `analisis`, migrasi 0006, `backend/app/analisis/`).** `backend/.venv/bin/python -m app.analisis.katalog` (dari `backend/`) menyinkronkan katalog CSW/WFS geoportal ke `analisis.lapisan` dan `analisis.nama_wilayah` (idempoten; hanya operasi baca). Lapisan baru berstatus **usulan** sampai diverifikasi; zona berkelas (Rawan Banjir) tidak boleh dipakai sebelum `pemetaan_kelas` dikonfirmasi (`aturan.py`). Nama baku wilayah = Batas Kelurahan geoportal; semua pencocokan nama lewat `analisis.nama_wilayah`. Tabel bangunan dan tile tidak diubah oleh analisis (ADR-006). **Sebelum melanjutkan, baca `docs/rencana/analisis-spasial.md`** (aturan tetap, keputusan, Tahap 2-6); keputusan arsitektur di `docs/adr/ADR-008-analisis-spasial.md` (draf).
 
 **Statistik homepage (`GET /api/statistik`, `backend/app/statistik.py`).** Angka ringkas dari PostGIS (`core.registri_id`, `core.bangunan`, `staging.bangunan_impor`) dan data batas administratif (nama/kecamatan kelurahan); query ditulis di kode, tidak ada angka tetap. Cache memori 10 menit; DB mati -> cache lama `stale=true` atau `tersedia=false` tanpa angka. Dipakai `statistikStore` di homepage. Venv backend butuh `psycopg` (sudah di `requirements.txt`).
 

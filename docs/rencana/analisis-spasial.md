@@ -1,0 +1,259 @@
+# Rencana kerja: analisis spasial bangunan terdampak
+
+Tumpang susun lapisan geoportal × bangunan 3D, deret kejadian banjir, profil multi-bahaya.
+Dokumen ini cukup untuk melanjutkan pekerjaan di sesi baru. Rujukan: `docs/adr/ADR-008-analisis-spasial.md` (draf),
+`data-pipeline/db/migrations/0006_analisis.sql`, `data-pipeline/reports/analisis_tahap0.{md,json}`, STATUS.md.
+
+Terakhir diperbarui: 2026-11-27.
+
+## Status per tahap
+
+- [x] **Tahap 0** — inventaris rinci (2026-11-26, disetujui)
+- [x] **Tahap 1** — skema `analisis` (migrasi 0006), sinkron katalog, nama wilayah, aturan bahaya (disetujui)
+- [ ] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean
+- [ ] **Tahap 3** — perhitungan dan pengaman
+- [ ] **Tahap 4** — API
+- [ ] **Tahap 5** — frontend
+- [ ] **Tahap 6** — verifikasi, kinerja, dokumen → **BERHENTI & LAPOR**
+
+**Cara kerja:** branch `feat/analisis-spasial` (dari `main`). Jangan commit/push tanpa persetujuan pemilik. Kerjakan
+bertahap; titik berhenti berikutnya adalah akhir Tahap 6.
+
+## Aturan tetap
+
+- Browser tidak memanggil geoportal langsung. Semua lewat backend (allowlist host, hanya GET; operasi OGC baca-saja:
+  GetCapabilities, GetRecords, DescribeFeatureType, GetFeature).
+- Tabel bangunan di PostGIS dan tile 3D TIDAK diubah. Hasil analisis = data terpisah (ADR-006). Pewarnaan lewat ID di
+  slot simulasi `tilesetStyle`.
+- Tanpa data palsu. Setiap angka harus bisa dilacak ke: lapisan, versi (hash), waktu ambil, metode, ambang, dan status
+  verifikasi.
+- Data lama tidak pernah ditimpa. Pembaruan = versi baru. Hasil lama diarsipkan, bukan dihapus.
+- Semua hasil baru berstatus DRAF sampai diverifikasi admin. Hanya hasil terverifikasi yang tampil untuk umum (panel
+  publik, homepage).
+- `raw/` dan `config/registri_id.csv` tetap baca-saja. Rahasia hanya di `.env`.
+- Label jujur:
+  - data kejadian → "Bangunan di area genangan tercatat (periode X)"
+  - data zona → "Bangunan di zona \<nama lapisan\>"
+  - "Rawan Kebakaran Hutan dan Lahan" = karhutla, **JANGAN** dilabeli kebakaran bangunan
+  - selalu ada catatan: "Berdasarkan poligon geoportal skala 1:\<skala\>; per bangunan bersifat indikatif, bukan hasil
+    survei lapangan."
+  - multi-bahaya = PROFIL, bukan skor/indeks risiko.
+
+## Keputusan bawaan (bisa diubah pemilik)
+
+- Batas agregasi: Batas Kelurahan/Kecamatan/RT geoportal (delineasi LiDAR 2026). Tahap 0: identik dengan sumber
+  `kelurahan_administratif` (0 bangunan berpindah), jadi tidak ada keputusan tambahan.
+- Verifikasi hanya admin. Backend belum punya autentikasi: sementara token admin dari env `SPECTRA_ADMIN_TOKEN` (header
+  `Authorization`) untuk semua endpoint tulis dan verifikasi. Endpoint baca publik hanya mengembalikan hasil
+  terverifikasi. Catat di STATUS sebagai hutang: ganti dengan autentikasi sungguhan.
+- Cek pembaruan manual (tombol admin). Jadwal otomatis disiapkan tetapi NONAKTIF (`ANALISIS_CEK_OTOMATIS=false`,
+  02.00 WITA bila diaktifkan).
+
+## Fakta katalog (sudah dikoreksi Tahap 0 dan 1)
+
+CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.bontangkota.go.id/geoserver/ows`.
+25 lapisan di CSW; **23 terbit di WFS**, 2 tidak (`pemerintahan_pt_5k`, `kolam_ar_5k`).
+
+- URL WFS di katalog tidak seragam. Jangan dipakai apa adanya; bentuk sendiri: `typeName` dari rekaman,
+  `outputFormat=application/json`, `srsName=EPSG:4326`, paging `startIndex`/`count`.
+- `GetFeature` dengan `propertyName` ditolak geoportal (HTTP 400).
+- Konvensi `_pt_` titik, `_ar_` area, `_ln_` garis (cek silang dengan DescribeFeatureType).
+- CRS asli **tidak seragam** (tabel di bawah). EPSG:9480 = SRGI2013 / UTM 50N, tidak ada di `spatial_ref_sys` PostGIS
+  dan tidak diperlukan: minta 4326, lalu transform ke 32650.
+- **Tidak ada kolom tanggal kejadian** di lapisan banjir mana pun; periode hanya dari judul.
+- `kedalaman`/`durasi` berupa **teks bebas** ("10 - 15 cm", "0,5 Jam").
+- **Skala tidak ada di metadata mana pun**; diisi dari nama layer (`sumber_skala=nama_layer`). Toleransi: 1:25.000 →
+  12,5 m; 1:10.000 dan 1:5.000 → 5 m. Status Jalan dan batas wilayah tanpa skala.
+- **Ketidakpastian besar:** Banjir 2024 × bangunan: 3.065 bersinggungan; penyangga −12,5 m 2.020 (−34%); +12,5 m 4.282
+  (+40%). Luas tumpang 369.591 m². 73 bangunan tanpa footprint.
+- Tanpa abstrak: Banjir 2025, Rawan Banjir, Karhutla, Longsor. Temuan metadata, jangan dikarang.
+- Banjir 2025 memakai templat atribut berbeda (`namobj` = jenis).
+- Rawan Banjir: 8.297 poligon, 99,64% luas kota, `kode_bnjr` 1/2/3 tanpa arti, 151 geometri tidak valid.
+- `dateStamp` CSW ada di semua rekaman tetapi hanya dua nilai: cek kasar saja; hash isi tetap penentu.
+
+| Lapisan | `geonode:` | Geometri | CRS asli | Kategori usulan |
+|---|---|---|---|---|
+| Banjir 2019–2020 | `banjir_ar_25k_2019_2020_final` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir 2021 | `banjir_ar_25k_2021_final` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir 2022 | `banjir_ar_25k_2022_final` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir 2023 | `banjir_ar_25k_2023_final` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir 2024 | `banjir_ar_25k_2024_final` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir 2025 | `banjir_ar_25k_890c6bb9af555d3221c4e453f9f5e32e` | poligon | 32650 | bahaya/banjir/kejadian |
+| Banjir awal 2026 (parsial) | `banjir_ar_25k_delineasi2026` | poligon | 32650 | bahaya/banjir/kejadian |
+| Rawan Banjir | `rwnbanjir_ar_25k` | poligon | 9480 | bahaya/banjir/zona, berkelas |
+| Rawan Kebakaran Hutan dan Lahan | `kebakaranhutla_ar_10k` | poligon | 9480 | bahaya/karhutla/zona |
+| Rawan Tanah Longsor | `tanahlongsor_ar_10k` | poligon | 9480 | bahaya/longsor/zona |
+| Rumah Sakit | `rumahsakit_pt_5k` | titik | 9480 | fasilitas/kesehatan |
+| Puskesmas | `puskesmas_pt_5k` | titik | 9480 | fasilitas/kesehatan |
+| Klinik | `klinik_pt_5k` | titik | 9480 | fasilitas/kesehatan |
+| Posyandu | `posyandu_pt_5k` | titik | 9480 | fasilitas/kesehatan |
+| Unit Transfusi Darah | `unittransfusidarah_pt_5k` | titik | 9480 | fasilitas/kesehatan |
+| Puskeswan | `puskeswan_ar_5k` | poligon | 9480 | fasilitas/kesehatan_hewan |
+| Sarana Ibadah | `saranaibadah_pt_5k` | titik | 9480 | fasilitas/ibadah |
+| Bangunan Pemerintahan | `pemerintahan_pt_5k` | — | — | fasilitas/pemerintahan, **tidak terbit** |
+| Status Jalan | `jalan_ln_rdtr` | garis | 32650 | jaringan/jalan |
+| Sungai | `sungai_ln_5k` | garis | 32650 | jaringan/air |
+| Kolam (titik) | `kolam_pt_5k` | titik | 9480 | lainnya |
+| Kolam (area) | `kolam_ar_5k` | — | — | lainnya, **tidak terbit** |
+| Batas Kecamatan | `batas_administrasi_kecamatan_13072026` | poligon | 9480 | wilayah |
+| Batas Kelurahan | `batas_administrasi_kelurahan_0906202604e2ca2ef6fa` | poligon | 9480 | wilayah |
+| Batas RT | `batas_administrasi_kelurahan_rt_08062026` | poligon | 32650 | wilayah |
+
+## Keputusan setelah Tahap 0
+
+1. **Rawan Banjir ditunda** sampai arti `kode_bnjr` dikonfirmasi: tetap `status_kategori=usulan`. Zona berkelas tanpa
+   `pemetaan_kelas` terverifikasi (`kode`, `sumber_konfirmasi`, `tanggal`) → HTTP 422.
+2. **Karhutla dan Longsor** diinventaris ulang sebagai tugas antrean di Tahap 2: paging 500, timeout per halaman 120 s,
+   tanpa batas total, jeda antar halaman, dijadwalkan di luar jam kerja (`antrean.jalankan_setelah`).
+3. **Bangunan Pemerintahan dan `kolam_ar_5k` dikeluarkan** (tidak terbit di WFS). `lapisan.status_wfs`
+   (`terbit`/`tidak_terbit`/`galat`) diperbarui otomatis oleh sinkron.
+4. **CRS:** selalu minta WFS dalam 4326, transform ke 32650 di PostGIS. `crs_asli` diambil dari `DefaultCRS`
+   GetCapabilities (instruksi menyebut DescribeFeatureType, tetapi respons itu tidak membawa CRS).
+5. **Periode = "periode pendataan"** dari judul: `periode_mulai`, `periode_selesai`, `periode_label`,
+   `periode_parsial`, `sumber_periode` (`judul`/`atribut`), diverifikasi admin. Label deret "N periode pendataan",
+   panjang tiap periode ditampilkan (2019–2020; awal 2026 parsial).
+6. **`zona_keyakinan`:** `inti` = kena penyangga −toleransi; `tepi` = kena poligon asli tetapi tidak −toleransi;
+   `sekitar` = hanya kena +toleransi. Ringkasan selalu angka utama + rentang + rincian per zona; peta dan kartu
+   bangunan membedakannya.
+7. **Peringatan cakupan:** lapisan kejadian tetap >50% luas kota; zona berkelas dinilai **per kelas**, bukan total.
+8. **Atribut teks bebas** disimpan mentah, ditampilkan apa adanya berlabel "(teks asli)". JANGAN diurai otomatis.
+9. **Nama wilayah** lewat `analisis.nama_wilayah` (`nama_baku`, `slug`, `alias[]`, `sumber`). Nama baku = Batas
+   Kelurahan geoportal (`wadmkd`, `wadmkc`). Alias: "Api Api" → Api-Api; "Berebas Pantai" → Berbas Pantai.
+
+## Yang sudah ada (Tahap 1)
+
+- Tabel skema `analisis`: `lapisan`, `versi_lapisan` (UNIQUE `lapisan_id, hash`), `fitur`, `fitur_potong`,
+  `nama_wilayah`, `versi_wilayah`, `wilayah_bangunan`, `kaitan_fasilitas`, `proses`, `hasil`, `gabungan`,
+  `profil_bangunan`, `antrean`.
+- `backend/app/analisis/`: `katalog.py` (`sinkron`; CLI `cd backend && .venv/bin/python -m app.analisis.katalog`),
+  `nama.py` (`cocokkan`, `seed`), `aturan.py` (`pemetaan_kelas_sah`, `alasan_ditolak_sebagai_bahaya`).
+- Tes `backend/tests/test_analisis_katalog.py`. PostGIS dev: `data-pipeline/docker/db.sh naik` / `mati`.
+- Adapter geoportal: `data-pipeline/scripts/sources/` (`Csw`, `Wfs`), HTTP berpengaman di backend (`geoportal.HTTP`,
+  `check_url`). Dipakai ulang, jangan disalin.
+- Di dev: 25 lapisan, **semuanya `usulan`**; 15 kelurahan + 3 kecamatan di `nama_wilayah`.
+
+### Celah skema yang perlu migrasi 0007+ (migrasi 0006 sudah diterapkan, jangan diubah)
+
+- `proses` dan `gabungan` punya `diverifikasi_oleh` tetapi **tidak punya `waktu_verifikasi`** (diperlukan keterlacakan).
+- Tidak ada kolom penanda "sumber sudah diperbarui": turunkan dari adanya `versi_lapisan` yang lebih baru, atau tambah.
+- Sinkron menimpa `tanggal_rekaman_csw`: cek pembaruan harus membandingkan dengan `versi_lapisan.waktu_ambil` terakhir
+  (atau simpan tanggal rekaman per versi).
+- Definisi `proses.hash_target` untuk target bangunan belum ditentukan (kandidat: hash ID + geometri bangunan).
+
+## Tahap 2 — Backend: katalog, ambil, bersihkan, versi
+
+- **Sinkron katalog** (sudah ada): CSW → upsert `analisis.lapisan`. Lapisan hilang → `tersedia_di_katalog=false`
+  (jangan hapus). Judul atau jenis geometri berubah → `status_kategori` kembali `usulan`. Hanya metadata berubah →
+  perbarui metadata, tanpa versi baru.
+- **Cek pembaruan:** bandingkan tanggal rekaman CSW. Berubah, atau tidak ada tanggal (cek hash mingguan saja) → ambil
+  WFS → hash (sha256 GeoJSON terurut) → bila beda, versi baru.
+- **Pembersihan:** `ST_MakeValid`, transform ke 32650, normalkan ke Multi*, petakan atribut (`pemetaan_atribut`), catat
+  `jumlah_diperbaiki`/`jumlah_gagal`, `fitur.valid_asli`, buat `fitur_potong` (`ST_Subdivide`, maks ±256 titik).
+- **Ringkasan perubahan** antar versi (`ringkasan_perubahan`): ditambah/dihapus/berubah menurut `id_asli` + geom.
+- Versi baru lapisan bahaya/target terverifikasi → otomatis **proses baru (draf)** untuk setiap proses terverifikasi
+  yang memakai lapisan itu (`menggantikan_proses_id`), plus gabungan terkait. Proses lama tetap ada, ditandai "sumber
+  sudah diperbarui".
+- **Wilayah:** `versi_wilayah` + `wilayah_bangunan` dari versi batas terverifikasi (titik pusat footprint; tanpa
+  footprint pakai titik/bbox). Batas berubah → versi baru + hitung ulang ringkasan (draf).
+- **Kaitan fasilitas** (lapisan titik kategori fasilitas, `kaitan_fasilitas`): titik di dalam footprint = `tepat`; bila
+  tidak, bangunan terdekat ≤15 m = `perkiraan`; 0 atau >1 kandidat setara = `tinjau` (`kandidat`).
+- **Antrean:** semua tugas berat (ambil, bersihkan, hitung, gabungan) lewat `analisis.antrean`, diproses satu per satu
+  oleh pekerja latar di proses backend (tanpa Celery). Tahan restart: tugas `berjalan` yang terputus kembali `antre`.
+  Hormati `jalankan_setelah`. Permintaan web tidak boleh menunggu perhitungan.
+- **Hormati geoportal:** paging, jeda antar halaman, timeout, tanpa paralel ke host yang sama.
+- **Inventaris ulang Karhutla dan Longsor** sebagai tugas antrean (keputusan 2).
+
+## Tahap 3 — Backend: perhitungan dan pengaman
+
+- **Validasi sebelum proses** (HTTP 422 + pesan jelas, bukan 500): bahaya wajib poligon (cek silang `_ar_`), kategori
+  bahaya TERVERIFIKASI, `status_wfs=terbit`, zona berkelas punya `pemetaan_kelas` (`aturan.py`); target = bangunan atau
+  lapisan apa pun yang terverifikasi.
+- **Peringatan** (`proses.peringatan`, tidak memblokir): cakupan tidak bersinggungan dengan kota; poligon >50% luas
+  kota (keputusan 7); 0 fitur; periode/tahun target berbeda >3 tahun dari bahaya.
+- **Ukuran** (`analisis.hasil`):
+  - poligon, termasuk bangunan → `luas_tumpang_m2`, `persen`, `pusat_di_dalam`
+  - titik → `di_dalam`, `jarak_ke_tepi_m` (negatif di dalam)
+  - garis → `panjang_tumpang_m`, `persen`
+  - bangunan tanpa footprint → bbox/titik, ditandai `metode_geom`
+- **Ketidakpastian:** hitung juga penyangga +toleransi dan −toleransi → `kena_penyangga_luar`/`dalam`,
+  `zona_keyakinan`. Hanya objek yang kena penyangga luar disimpan. Ringkasan: angka utama + rentang.
+- **Kelas bahaya** dari pemetaan disalin ke `hasil.kelas_bahaya`.
+- **Gabungan** (`gabungan`, `profil_bangunan`), hanya dari proses terverifikasi:
+  - `deret_kejadian` → per bangunan: jumlah periode terdampak (menurut ambang) + daftar periode
+  - `multi_bahaya` → per bangunan: daftar bahaya + kelas + persen; matriks kombinasi
+- Atribut teks bebas: keputusan 8. Pencocokan nama wilayah: keputusan 9.
+
+## Tahap 4 — API
+
+**Publik** (hanya terverifikasi, cache server):
+
+- `GET /api/analisis/lapisan?kategori=&sifat=`
+- `GET /api/analisis/proses?status=terverifikasi`
+- `GET /api/analisis/proses/{id}/ringkasan?ambang=10` — 3 definisi (bersinggungan / pusat di dalam / persen ≥ ambang)
+  + rentang ketidakpastian + rincian zona keyakinan; per kecamatan, kelurahan, RT; luas genangan; luas tapak terdampak;
+  sumber, periode, skala, metode, waktu
+- `GET /api/analisis/proses/{id}/objek?ambang=&kelurahan=&halaman=` (paging)
+- `GET /api/analisis/proses/{id}/warna?ambang=` — daftar ringkas `{id: kelas}` untuk peta
+- `GET /api/analisis/gabungan/{id}/ringkasan`, `/warna`
+- `GET /api/analisis/bangunan/{id_bangunan}` — profil bahaya bangunan
+- `GET /api/analisis/.../csv` — unduhan (streaming)
+
+**Admin** (`SPECTRA_ADMIN_TOKEN`):
+
+- `POST /api/analisis/katalog/sinkron`, `POST /api/analisis/lapisan/{id}/cek-pembaruan`
+- `PATCH /api/analisis/lapisan/{id}` — kategori, pemetaan atribut, pemetaan kelas, periode, verifikasi
+- `POST /api/analisis/proses` `{bahaya, target}` → antrean
+- `GET /api/analisis/proses/{id}/banding/{id_lama}` — perbedaan antar versi
+- `POST /api/analisis/proses/{id}/verifikasi` | `/arsipkan`
+- `POST /api/analisis/gabungan` `{jenis, proses_ids, ambang}`
+- `GET /api/analisis/antrean`
+
+**Pytest, fixture geometri sintetis:** tepat di tepi; di dalam penuh; sebagian; poligon tidak valid; berlubang;
+multipolygon; CRS berbeda; bangunan tanpa footprint; titik di dalam/tepi/luar dekat; titik tanpa bangunan ≤15 m; dua
+kandidat setara; garis melintas sebagian; bahaya = titik (422); kategori usulan (422); zona berkelas tanpa pemetaan
+(422); hash sama (tanpa versi baru); versi baru (proses draf otomatis + proses lama tetap); token salah (401/403);
+publik tidak melihat draf.
+
+## Tahap 5 — Frontend
+
+- **Panel "Analisis"** (token tema dan gaya redesign v2):
+  - pilih bahaya: hanya lapisan bahaya terverifikasi, dikelompokkan (Banjir kejadian per periode, Rawan Banjir, Rawan
+    Karhutla, Rawan Longsor)
+  - pilih target: Bangunan 3D (bawaan) dan/atau lapisan fasilitas/jaringan
+  - mode gabungan: "Deret kejadian banjir" dan "Profil multi-bahaya"
+  - ambang: 1 / 10 / 25 / 50% tapak
+  - **kartu konfirmasi** sebelum menjalankan: judul, kategori + status verifikasi, abstrak atau "tanpa abstrak",
+    geometri, jumlah fitur, periode, skala, peta mini cakupan, contoh atribut
+  - judul hasil SELALU dari nama lapisan: "Analisis: \<lapisan bahaya\> × \<target\>"
+  - ringkasan: 3 definisi + rentang + zona keyakinan, tabel per kecamatan/kelurahan/RT, luas, sumber/skala/metode/
+    waktu, label "Draf — belum diverifikasi" bila draf
+  - banner bila sumber diperbarui: "Data sumber diperbarui \<tgl\> — hasil baru menunggu verifikasi"
+  - unduh CSV
+- **Peta 3D:** warna lewat lookup `Map {id → kelas}` yang dimuat sekali dari `/warna`, diterapkan saat tile dimuat dan
+  saat analisis/ambang berganti. **DILARANG** ekspresi gaya berisi daftar ID panjang. Tanpa render terus-menerus
+  (`requestRender()` saat berubah). Legenda sesuai mode: persen tapak; jumlah periode (0/1/2–3/4+); jumlah bahaya
+  (0/1/2/3); kelas satu bahaya. Pewarnaan membedakan inti/tepi/sekitar.
+- **Klik bangunan** → kartu profil: setiap bahaya (kelas, persen, lapisan, periode, zona keyakinan), periode banjir
+  yang mengenainya, fasilitas terkait, catatan "indikatif".
+- **Target fasilitas:** daftar terdampak + status kaitan (tepat/perkiraan/tinjau); klik → sorot bangunan terkait.
+- **Mode admin** (token di `sessionStorage`, dengan try/catch): verifikasi kategori, pemetaan atribut, jalankan proses,
+  antrean, banding versi (+fitur/−fitur, bangunan masuk/keluar, per kelurahan, di peta), verifikasi/arsipkan.
+- Cesium hanya di chunk `/peta` (AGENTS.md §4).
+
+## Tahap 6 — Verifikasi, kinerja, dokumen → BERHENTI & LAPOR
+
+- **Ketepatan:** Banjir 2024 × bangunan untuk 3 kelurahan dicocokkan dengan query PostGIS manual yang ditulis terpisah
+  (dan QGIS bila bisa). Selisih harus 0.
+- **Target kinerja** (ukur dan laporkan; bila gagal laporkan penyebabnya, jangan turunkan target):
+  - satu proses bangunan × satu lapisan banjir < 60 detik (termasuk 3 lintasan penyangga)
+  - sinkron katalog + cek pembaruan tanpa perubahan < 1 menit dan tanpa unduhan WFS
+  - ringkasan panel < 300 ms (cache hangat)
+  - pewarnaan ≥1.000 bangunan tanpa penurunan FPS dibanding baseline mode Hemat/Seimbang
+  - memori PostGIS dan backend saat analisis
+- Network log: browser tidak pernah memanggil geoportal langsung.
+- `npm test`, pytest, `vite build`, uji browser kedua tema lulus.
+- **Dokumen:** ADR-008 (finalkan), AGENTS.md (skema, endpoint, antrean, token admin, env), STATUS.md (hutang:
+  autentikasi, metadata GeoNode, keputusan batas wilayah), README (cara menjalankan sinkron dan analisis).
+- **Laporan akhir:** angka Banjir 2019–2026 (deret kejadian) dan multi-bahaya (sebagai DRAF), tangkapan layar kedua
+  tema, hasil kinerja, daftar berkas berubah, usulan commit (migrasi, backend, frontend, tes, dokumen terpisah).
+  **Tunggu persetujuan.**
