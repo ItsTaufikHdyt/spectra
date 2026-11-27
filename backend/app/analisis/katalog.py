@@ -89,9 +89,10 @@ def geometri_dari_dft(atribut: list[dict]) -> str | None:
     return None
 
 
-def kembali_usulan(lama: dict, judul: str, jenis: str | None) -> bool:
-    """Judul atau jenis geometri berubah -> kategori harus diverifikasi ulang. Jenis yang tidak terbaca bukan perubahan."""
-    return lama["judul"] != judul or (jenis is not None and lama["jenis_geometri"] not in (None, jenis))
+def kembali_usulan(lama: dict, judul: str, jenis: str | None, type_name: str | None = None) -> bool:
+    """Judul, type name, atau jenis geometri berubah -> kategori harus diverifikasi ulang. Jenis yang tidak terbaca bukan perubahan."""
+    ganti_layer = "type_name" in lama and lama["type_name"] != type_name
+    return ganti_layer or lama["judul"] != judul or (jenis is not None and lama["jenis_geometri"] not in (None, jenis))
 
 
 # --- pengambil (diganti di tes) ----------------------------------------------------
@@ -138,7 +139,7 @@ def sinkron(conn, *, rekaman=ambil_rekaman, crs=ambil_crs, skema=ambil_skema) ->
         hitung["tidak_terbit" if status == "tidak_terbit" else "galat"] += status != "terbit"
         meta = {"judul": r["judul"], "abstrak": r["abstrak"], "type_name": tn, "url_layanan": WFS_URL if tn else None,
                 "crs_asli": peta_crs.get(tn), "status_wfs": status, "tanggal_rekaman_csw": r.get("date_stamp")}
-        cur = conn.execute("SELECT judul, jenis_geometri FROM analisis.lapisan WHERE csw_identifier = %s", (r["id"],)).fetchone()
+        cur = conn.execute("SELECT judul, jenis_geometri, type_name, id, sumber_skala FROM analisis.lapisan WHERE csw_identifier = %s", (r["id"],)).fetchone()
         if cur is None:
             baris = {"csw_identifier": r["id"], "jenis_geometri": jenis, **meta, **usulan(tn), **periode_dari_judul(r["judul"] if usulan(tn)["sifat"] == "kejadian" else "")}
             if kolom_kelas := _KOLOM_KELAS.get((tn or "").split(":")[-1]):
@@ -151,7 +152,12 @@ def sinkron(conn, *, rekaman=ambil_rekaman, crs=ambil_crs, skema=ambil_skema) ->
             continue
         if jenis is not None:
             meta["jenis_geometri"] = jenis
-        ulang = kembali_usulan({"judul": cur[0], "jenis_geometri": cur[1]}, r["judul"], jenis)
+        ulang = kembali_usulan({"judul": cur[0], "jenis_geometri": cur[1], "type_name": cur[2]}, r["judul"], jenis, tn)
+        if cur[2] != tn:  # layer lain: skala dari nama baru (kecuali isian admin) dan isi wajib diunduh ulang
+            if cur[4] != "admin":
+                skala = skala_dari_nama(tn)
+                meta.update(skala=skala, sumber_skala="nama_layer" if skala else None)
+            conn.execute("UPDATE analisis.versi_lapisan SET tanggal_rekaman_csw = NULL, waktu_cek = '-infinity' WHERE lapisan_id = %s", (cur[3],))
         set_ = ", ".join(f"{k} = %s" for k in meta)
         if ulang:
             set_ += ", status_kategori = 'usulan', diverifikasi_oleh = NULL, waktu_verifikasi = NULL"

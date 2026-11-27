@@ -83,7 +83,7 @@ def test_sinkron_status_wfs_baru_dan_berubah():
         {"id": "b", "judul": "Pemerintahan", "abstrak": None, "layer": ["geonode:pemerintahan_pt_5k"], "date_stamp": None},
         {"id": "c", "judul": "Judul Baru", "abstrak": None, "layer": ["geonode:klinik_pt_5k"], "date_stamp": None},
     ]
-    db = DbPalsu(ada={"c": ("Judul Lama", "titik")})
+    db = DbPalsu(ada={"c": ("Judul Lama", "titik", "geonode:klinik_pt_5k", 1, "nama_layer")})
     r = katalog.sinkron(db, rekaman=lambda: rek, crs=lambda: {"geonode:banjir_ar_25k_2024_final": "urn:ogc:def:crs:EPSG::32650", "geonode:klinik_pt_5k": "urn:ogc:def:crs:EPSG::9480"},
                         skema=lambda tn: [{"type": "gml:MultiSurfacePropertyType" if "banjir" in tn else "gml:PointPropertyType"}])
     assert r == {"baru": 2, "diperbarui": 1, "kembali_usulan": 1, "tidak_terbit": 1, "galat": 0, "hilang": 1}

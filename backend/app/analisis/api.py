@@ -1,0 +1,464 @@
+"""
+API analisis (/api/analisis/*). Publik hanya melihat data TERVERIFIKASI; yang lain 404. Dengan token admin
+(header "Authorization: Bearer <SPECTRA_ADMIN_TOKEN>") semua status terlihat dan endpoint tulis terbuka.
+Pekerjaan berat hanya diantrekan. Token tidak pernah dicatat atau dikembalikan.
+
+Tanpa cache server: angka dibaca dari tabel yang sudah jadi, sehingga hasil yang ditarik langsung hilang dari publik.
+"""
+
+from __future__ import annotations
+
+import csv
+import hmac
+import io
+import json
+import os
+from contextlib import contextmanager
+from datetime import date
+from typing import Annotated, Literal
+
+import psycopg
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..statistik import DP  # noqa: F401 — menambahkan data-pipeline/db ke sys.path
+from . import admin, ambil, antrean, gabungan, hitung
+
+HALAMAN = 500
+
+
+@contextmanager
+def buka():
+    """Satu transaksi per permintaan (diganti di tes)."""
+    from koneksi import buka_koneksi
+
+    with buka_koneksi() as conn:
+        yield conn
+
+
+def _baris(cur) -> list[dict]:
+    nama = [k.name for k in cur.description]
+    return [dict(zip(nama, r)) for r in cur.fetchall()]
+
+
+# --- otorisasi -----------------------------------------------------------------------
+_bearer = HTTPBearer(auto_error=False)
+
+
+def peran(kred: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> bool:
+    """True = admin, False = publik tanpa kredensial. Token salah tidak diam-diam menjadi publik."""
+    if kred is None:
+        return False
+    token = os.environ.get("SPECTRA_ADMIN_TOKEN", "")
+    if not token:
+        raise HTTPException(503, "Token admin belum dikonfigurasi di server.")
+    if not hmac.compare_digest(kred.credentials.encode(), token.encode()):
+        raise HTTPException(403, "Token admin salah.")
+    return True
+
+
+def wajib_admin(ya: Annotated[bool, Depends(peran)]) -> None:
+    if not ya:
+        raise HTTPException(401, "Perlu token admin.", headers={"WWW-Authenticate": "Bearer"})
+
+
+Peran = Annotated[bool, Depends(peran)]
+Id = Annotated[int, Path(ge=1, le=2**31 - 1)]
+Ambang = Annotated[float, Query(ge=0, le=100)]
+
+publik = APIRouter(prefix="/api/analisis", tags=["analisis"])
+tulis = APIRouter(prefix="/api/analisis", tags=["analisis (admin)"], dependencies=[Depends(wajib_admin)])
+
+
+# --- keterlihatan --------------------------------------------------------------------
+_PROSES = """
+SELECT p.id, p.status, p.jenis_target, p.versi_bahaya_id, p.versi_target_id, p.versi_wilayah_id, p.toleransi_m::float8 AS toleransi_m, p.versi_metode,
+       p.peringatan, p.waktu_selesai, p.waktu_verifikasi, p.menggantikan_proses_id, p.hash_target,
+       lb.id AS lapisan_id, lb.judul AS lapisan, lb.subkategori, lb.sifat, lb.skala, lb.periode_label, lb.periode_parsial,
+       vb.hash AS versi_hash, vb.waktu_ambil, lt.judul AS target,
+       (SELECT max(n.waktu_ambil) FROM analisis.versi_lapisan n WHERE n.lapisan_id = lb.id AND n.status = 'aktif' AND n.id > vb.id) AS sumber_diperbarui
+FROM analisis.proses p
+JOIN analisis.versi_lapisan vb ON vb.id = p.versi_bahaya_id JOIN analisis.lapisan lb ON lb.id = vb.lapisan_id
+LEFT JOIN analisis.versi_lapisan vt ON vt.id = p.versi_target_id LEFT JOIN analisis.lapisan lt ON lt.id = vt.lapisan_id
+"""
+_TAMPAK = "p.status = 'terverifikasi' AND lb.status_kategori = 'terverifikasi' AND (p.versi_target_id IS NULL OR lt.status_kategori = 'terverifikasi')"
+
+
+def _label(p: dict) -> dict:
+    objek = "Bangunan" if p["jenis_target"] == "bangunan" else p["target"]
+    label = (f"{objek} di area genangan tercatat (periode {p['periode_label']})" if p["sifat"] == "kejadian" else f"{objek} di zona {p['lapisan']}")
+    skala = f"{p['skala']:,}".replace(",", ".") if p["skala"] else "tidak diketahui"
+    return {"judul": f"Analisis: {p['lapisan']} × {p['target'] or 'Bangunan 3D'}", "label": label,
+            "catatan": f"Berdasarkan poligon geoportal skala 1:{skala}; per bangunan bersifat indikatif, bukan hasil survei lapangan."}
+
+
+def _proses(conn, pid: int, admin_: bool, *, selesai: bool = False) -> dict:
+    baris = _baris(conn.execute(f"{_PROSES} WHERE p.id = %s" + ("" if admin_ else f" AND {_TAMPAK}"), (pid,)))
+    if not baris:
+        raise HTTPException(404, "Proses tidak ditemukan.")
+    p = baris[0]
+    if selesai and not conn.execute("SELECT 1 FROM analisis.proses WHERE id = %s AND status = ANY(%s) AND luas_bahaya_m2 IS NOT NULL",
+                                    (pid, list(hitung.SELESAI))).fetchone():
+        raise HTTPException(422, f"Proses belum punya hasil (status: {p['status']}).")
+    return {**p, **_label(p)}
+
+
+_TAMPAK_GABUNGAN = ("g.status = 'terverifikasi' AND NOT EXISTS (SELECT 1 FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id = p.versi_bahaya_id "
+                    "JOIN analisis.lapisan l ON l.id = v.lapisan_id WHERE p.id = ANY(g.proses_ids) AND l.status_kategori <> 'terverifikasi')")
+_GABUNGAN = ("SELECT g.id, g.jenis, g.judul, g.proses_ids, g.ambang::float8 AS ambang, g.status, g.waktu_dibuat, g.waktu_verifikasi "
+             "FROM analisis.gabungan g ")
+
+
+def _gabungan(conn, gid: int, admin_: bool) -> dict:
+    baris = _baris(conn.execute(_GABUNGAN + "WHERE g.id = %s" + ("" if admin_ else f" AND {_TAMPAK_GABUNGAN}"), (gid,)))
+    if not baris:
+        raise HTTPException(404, "Gabungan tidak ditemukan.")
+    return baris[0]
+
+
+# --- baca ----------------------------------------------------------------------------
+@publik.get("/lapisan")
+def daftar_lapisan(admin_: Peran, kategori: Annotated[str | None, Query(max_length=30)] = None, sifat: Annotated[str | None, Query(max_length=30)] = None):
+    with buka() as c:
+        lapisan = _baris(c.execute(
+            "SELECT l.id, l.judul, l.abstrak, l.type_name, l.kategori, l.subkategori, l.sifat, l.berkelas, l.jenis_geometri, l.skala, l.periode_label, "
+            "l.periode_mulai, l.periode_selesai, l.periode_parsial, l.status_kategori, l.status_wfs, l.pemetaan_kelas->'kode' AS kelas, "
+            "l.pemetaan_atribut, v.id AS versi_id, v.hash AS versi_hash, v.waktu_ambil, v.jumlah_fitur, "
+            "(SELECT max(h.id) FROM analisis.versi_lapisan h WHERE h.lapisan_id = l.id AND h.status = 'ditahan') AS versi_ditahan_id "
+            "FROM analisis.lapisan l LEFT JOIN LATERAL (SELECT * FROM analisis.versi_lapisan v WHERE v.lapisan_id = l.id AND v.status = 'aktif' "
+            "ORDER BY v.id DESC LIMIT 1) v ON true "
+            "WHERE (%(k)s::text IS NULL OR l.kategori = %(k)s) AND (%(s)s::text IS NULL OR l.sifat = %(s)s) "
+            "AND (%(a)s OR l.status_kategori = 'terverifikasi') ORDER BY l.kategori, l.periode_mulai, l.judul", {"k": kategori, "s": sifat, "a": admin_}))
+    if not admin_:
+        for x in lapisan:
+            del x["pemetaan_atribut"], x["versi_ditahan_id"]
+    return {"lapisan": lapisan}
+
+
+@publik.get("/proses")
+def daftar_proses(admin_: Peran, status: Literal["antre", "berjalan", "draf", "terverifikasi", "diarsipkan", "gagal"] | None = None):
+    with buka() as c:
+        q = f"{_PROSES} WHERE (%(s)s::text IS NULL OR p.status = %(s)s)" + ("" if admin_ else f" AND {_TAMPAK}") + " ORDER BY p.id DESC"
+        return {"proses": [{**p, **_label(p)} for p in _baris(c.execute(q, {"s": status}))]}
+
+
+@publik.get("/proses/{pid}/ringkasan")
+def ringkasan(pid: Id, admin_: Peran, ambang: Literal["1", "10", "25", "50"] = "10"):
+    with buka() as c:
+        p = _proses(c, pid, admin_)
+        angka = hitung.ringkasan(c, pid, ambang=int(ambang))
+    if "bersinggungan" not in angka:  # antre/gagal: status saja, tanpa angka
+        return {"id": pid, "status": p["status"], "judul": p["judul"], **({"peringatan": p["peringatan"]} if admin_ else {})}
+    return {**p, **angka}
+
+
+def _objek_sql(*, kelurahan: bool = False) -> str:
+    return ("SELECT o.id_target AS id, o.zona_keyakinan AS zona, o.persen, o.luas_tumpang_m2, o.panjang_tumpang_m, o.pusat_di_dalam, o.kelas, w.kelurahan, w.kecamatan, w.rt "
+            "FROM analisis.hasil_objek o LEFT JOIN analisis.wilayah_bangunan w ON w.versi_wilayah_id = %(vw)s::int AND w.id_bangunan = o.id_target "
+            "WHERE o.proses_id = %(pid)s AND (o.zona_keyakinan = 'sekitar' OR o.persen IS NULL OR o.persen >= %(ambang)s::float8 - 1e-9) "
+            + ("AND w.kelurahan = %(kel)s " if kelurahan else "") + "ORDER BY o.id_target")
+
+
+def _semua_objek(conn, p: dict, ambang: float) -> list[tuple]:
+    return conn.execute(_objek_sql(), {"vw": p["versi_wilayah_id"], "pid": p["id"], "ambang": ambang}).fetchall()
+
+
+@publik.get("/proses/{pid}/objek")
+def objek(pid: Id, admin_: Peran, ambang: Ambang = 10, kelurahan: Annotated[str | None, Query(max_length=100)] = None,
+          halaman: Annotated[int, Query(ge=1, le=100_000)] = 1):
+    with buka() as c:
+        p = _proses(c, pid, admin_, selesai=True)
+        q = _objek_sql(kelurahan=kelurahan is not None)
+        par = {"vw": p["versi_wilayah_id"], "pid": pid, "ambang": ambang, "kel": kelurahan, "n": HALAMAN, "o": (halaman - 1) * HALAMAN}
+        total = c.execute(f"SELECT count(*) FROM ({q}) s", par).fetchone()[0]
+        isi = _baris(c.execute(q + " LIMIT %(n)s OFFSET %(o)s", par))
+    return {"proses_id": pid, "status": p["status"], "ambang": ambang, "halaman": halaman, "per_halaman": HALAMAN, "total": total, "objek": isi}
+
+
+@publik.get("/proses/{pid}/warna")
+def warna(pid: Id, admin_: Peran, ambang: Ambang = 10):
+    """{id: [zona, persen, [kelas]]}"""
+    with buka() as c:
+        p = _proses(c, pid, admin_, selesai=True)
+        baris = _semua_objek(c, p, ambang)
+    return {"proses_id": pid, "status": p["status"], "ambang": ambang, "objek": {r[0]: [r[1], None if r[2] is None else round(r[2], 1), r[6]] for r in baris}}
+
+
+def _aman(v):
+    """Cegah injeksi rumus spreadsheet dari teks sumber."""
+    if isinstance(v, list):
+        v = ";".join(map(str, v))
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def _csv(nama: str, kolom: list[str], baris: list[tuple]) -> StreamingResponse:
+    def alir():
+        buf = io.StringIO()
+        tulis_ = csv.writer(buf)
+        tulis_.writerow(kolom)
+        for i, r in enumerate(baris, 1):
+            tulis_.writerow([_aman(v) for v in r])
+            if i % 1000 == 0:
+                yield buf.getvalue()
+                buf.seek(0)
+                buf.truncate()
+        yield buf.getvalue()
+
+    # shortcut: baris dibaca penuh sebelum dialirkan (maks. ~52 ribu); pakai kursor server bila data membesar
+    return StreamingResponse(alir(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{nama}.csv"'})
+
+
+@publik.get("/proses/{pid}/csv")
+def csv_proses(pid: Id, admin_: Peran, ambang: Ambang = 10):
+    with buka() as c:
+        p = _proses(c, pid, admin_, selesai=True)
+        isi = _semua_objek(c, p, ambang)
+    kolom = ["id", "zona", "persen", "luas_tumpang_m2", "panjang_tumpang_m", "pusat_di_dalam", "kelas", "kelurahan", "kecamatan", "rt",
+             "proses_id", "status", "lapisan", "versi_hash", "waktu_ambil", "ambang", "catatan"]
+    asal = (pid, p["status"], p["lapisan"], p["versi_hash"], p["waktu_ambil"].isoformat(), ambang, p["catatan"])
+    return _csv(f"analisis-proses-{pid}", kolom, [(*r, *asal) for r in isi])
+
+
+@publik.get("/gabungan")
+def daftar_gabungan(admin_: Peran):
+    with buka() as c:
+        return {"gabungan": _baris(c.execute(_GABUNGAN + ("" if admin_ else f"WHERE {_TAMPAK_GABUNGAN} ") + "ORDER BY g.id DESC"))}
+
+
+@publik.get("/gabungan/{gid}/ringkasan")
+def ringkasan_gabungan(gid: Id, admin_: Peran):
+    with buka() as c:
+        g = _gabungan(c, gid, admin_)
+        jumlah = dict(c.execute("SELECT jumlah, count(*) FROM analisis.profil_bangunan WHERE gabungan_id = %s GROUP BY 1 ORDER BY 1", (gid,)).fetchall())
+        matriks = [{"kombinasi": list(k), "bangunan": n} for k, n in sorted(gabungan.matriks(c, gid).items())]
+    return {**g, "per_jumlah": jumlah, "matriks": matriks, "catatan": "Profil, bukan skor risiko; per bangunan bersifat indikatif."}
+
+
+def _profil(conn, gid: int) -> list[tuple]:
+    return conn.execute("SELECT id_bangunan, jumlah, rincian FROM analisis.profil_bangunan WHERE gabungan_id = %s ORDER BY id_bangunan", (gid,)).fetchall()
+
+
+@publik.get("/gabungan/{gid}/warna")
+def warna_gabungan(gid: Id, admin_: Peran):
+    """{id: jumlah periode/bahaya}"""
+    with buka() as c:
+        g = _gabungan(c, gid, admin_)
+        return {"gabungan_id": gid, "status": g["status"], "objek": {r[0]: r[1] for r in _profil(c, gid)}}
+
+
+@publik.get("/gabungan/{gid}/csv")
+def csv_gabungan(gid: Id, admin_: Peran):
+    with buka() as c:
+        g = _gabungan(c, gid, admin_)
+        isi = _profil(c, gid)
+    kolom = ["id", "jumlah", "bahaya", "periode", "gabungan_id", "jenis", "status", "ambang", "proses_ids"]
+    asal = (gid, g["jenis"], g["status"], g["ambang"], g["proses_ids"])
+    return _csv(f"analisis-gabungan-{gid}", kolom, [(b, n, [e["bahaya"] for e in r], [e["periode"] or "" for e in r], *asal) for b, n, r in isi])
+
+
+@publik.get("/bangunan/{id_bangunan}")
+def profil_bangunan(id_bangunan: Annotated[str, Path(pattern=r"^BTG-BLD-\d{6}$")], admin_: Peran, ambang: Ambang = 0):
+    with buka() as c:
+        if not c.execute("SELECT 1 FROM core.registri_id WHERE id = %s", (id_bangunan,)).fetchone():
+            raise HTTPException(404, "ID bangunan tidak dikenal.")
+        dalam = f"{_PROSES} WHERE p.jenis_target = 'bangunan' AND p.luas_bahaya_m2 IS NOT NULL" + (" AND p.status <> 'diarsipkan'" if admin_ else f" AND {_TAMPAK}")
+        q = (f"SELECT x.*, o.zona_keyakinan AS zona, o.persen, o.kelas FROM ({dalam}) x JOIN analisis.hasil_objek o ON o.proses_id = x.id AND o.id_target = %s "
+             "WHERE o.zona_keyakinan = 'sekitar' OR o.persen >= %s::float8 - 1e-9 ORDER BY x.id")
+        bahaya = [{**{k: p[k] for k in ("zona", "persen", "kelas", "lapisan", "subkategori", "periode_label", "status", "versi_hash", "waktu_ambil")},
+                   "proses_id": p["id"], **_label(p)} for p in _baris(c.execute(q, (id_bangunan, ambang)))]
+    return {"id": id_bangunan, "bahaya": bahaya}
+
+
+# --- admin ---------------------------------------------------------------------------
+class _Ketat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+Nama = Annotated[str, Field(min_length=1, max_length=100, pattern=r"\S")]
+Pendek = Annotated[str, Field(min_length=1, max_length=100)]
+IdBadan = Annotated[int, Field(ge=1, le=2**31 - 1)]
+
+
+class Oleh(_Ketat):
+    oleh: Nama
+
+
+class Keputusan(Oleh):
+    terima: bool
+
+
+class CekIn(_Ketat):
+    paksa: bool = False
+    kosong: bool = False  # terima lapisan yang memang dikosongkan
+
+
+class KelasIn(_Ketat):
+    kode: Annotated[dict[Pendek, Pendek], Field(min_length=1, max_length=50)]
+    sumber_konfirmasi: Annotated[str, Field(min_length=1, max_length=500, pattern=r"\S")]
+
+
+class LapisanPatch(Oleh):
+    kategori: Literal["bahaya", "fasilitas", "jaringan", "wilayah", "lainnya"] | None = None
+    subkategori: Pendek | None = None
+    sifat: Literal["kejadian", "zona"] | None = None
+    berkelas: bool | None = None
+    skala: Annotated[int, Field(ge=100, le=10_000_000)] | None = None
+    periode_mulai: date | None = None
+    periode_selesai: date | None = None
+    periode_label: Pendek | None = None
+    periode_parsial: bool | None = None
+    pemetaan_atribut: dict[Literal["nama", "kelas", "tanggal", "jenis"], Pendek] | None = None
+    pemetaan_kelas: KelasIn | None = None
+    verifikasi: bool = False
+
+
+class ProsesIn(Oleh):
+    bahaya: IdBadan
+    target: IdBadan | None = None  # None = bangunan
+
+
+class GabunganIn(_Ketat):
+    jenis: Literal["deret_kejadian", "multi_bahaya"]
+    proses_ids: Annotated[list[IdBadan], Field(min_length=2, max_length=20)]
+    ambang: Annotated[float, Field(ge=0, le=100)] = 10
+
+
+def _ada_lapisan(conn, lid: int) -> None:
+    if not conn.execute("SELECT 1 FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone():
+        raise HTTPException(404, "Lapisan tidak ditemukan.")
+
+
+@tulis.post("/katalog/sinkron", status_code=202)
+def sinkron():
+    with buka() as c:
+        antrean.tambah(c, "sinkron", {})
+    return {"status": "antre"}
+
+
+@tulis.post("/lapisan/{lid}/cek-pembaruan", status_code=202)
+def cek_pembaruan(lid: Id, body: CekIn | None = None):
+    with buka() as c:
+        _ada_lapisan(c, lid)
+        antrean.tambah(c, "cek", {"lapisan_id": lid, **{k: v for k, v in (body or CekIn()).model_dump().items() if v}})
+    return {"status": "antre"}
+
+
+@tulis.patch("/lapisan/{lid}")
+def ubah_lapisan(lid: Id, body: LapisanPatch):
+    """Perubahan apa pun membatalkan verifikasi, kecuali diverifikasi ulang dalam permintaan yang sama."""
+    ubah = body.model_dump(exclude_unset=True, exclude={"oleh", "verifikasi", "pemetaan_kelas"})
+    if "pemetaan_atribut" in ubah:
+        ubah["pemetaan_atribut"] = json.dumps(ubah["pemetaan_atribut"] or {})
+    if "skala" in ubah:
+        ubah["sumber_skala"] = "admin"
+    with buka() as c:
+        _ada_lapisan(c, lid)
+        if ubah or body.pemetaan_kelas:
+            kolom = "".join(f"{k} = %s, " for k in ubah)  # nama kolom dari model, bukan masukan
+            c.execute(f"UPDATE analisis.lapisan SET {kolom}status_kategori = 'usulan', diverifikasi_oleh = NULL, waktu_verifikasi = NULL WHERE id = %s",
+                      (*ubah.values(), lid))
+        try:
+            if k := body.pemetaan_kelas:
+                admin.petakan_kelas(c, lid, k.kode, k.sumber_konfirmasi, body.oleh)
+            if body.verifikasi:
+                admin.verifikasi_kategori(c, lid, body.oleh)
+        except ValueError as err:
+            raise hitung.Ditolak(str(err)) from None
+        status = c.execute("SELECT status_kategori FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone()[0]
+    return {"id": lid, "status_kategori": status}
+
+
+@tulis.post("/versi/{vid}/keputusan")
+def keputusan_versi(vid: Id, body: Keputusan):
+    with buka() as c:
+        try:
+            ambil.putuskan_versi(c, vid, body.terima, body.oleh)
+        except ValueError as err:
+            raise hitung.Ditolak(str(err)) from None
+    return {"id": vid, "status": "aktif" if body.terima else "ditolak"}
+
+
+@tulis.post("/proses", status_code=202)
+def jalankan_proses(body: ProsesIn):
+    with buka() as c:
+        pid = hitung.buat_proses(c, body.bahaya, body.target, oleh=body.oleh)
+    return {"id": pid, "status": "antre"}
+
+
+@tulis.get("/proses/{pid}/banding/{lama}")
+def banding(pid: Id, lama: Id, ambang: Ambang = 10):
+    with buka() as c:
+        a, b = _proses(c, lama, True, selesai=True), _proses(c, pid, True, selesai=True)
+        if (a["lapisan_id"], a["jenis_target"]) != (b["lapisan_id"], b["jenis_target"]):
+            raise hitung.Ditolak("Hanya proses atas lapisan bahaya dan jenis target yang sama yang dapat dibandingkan.")
+        kena = "SELECT id_target FROM analisis.hasil_objek WHERE proses_id = %s AND zona_keyakinan <> 'sekitar' AND (persen IS NULL OR persen >= %s::float8 - 1e-9)"
+        sebelum = {r[0] for r in c.execute(kena, (lama, ambang)).fetchall()}
+        sesudah = {r[0] for r in c.execute(kena, (pid, ambang)).fetchall()}
+        masuk, keluar = sorted(sesudah - sebelum), sorted(sebelum - sesudah)
+        wil = dict(c.execute("SELECT id_bangunan, kelurahan FROM analisis.wilayah_bangunan WHERE versi_wilayah_id = %s AND id_bangunan = ANY(%s)",
+                             (b["versi_wilayah_id"], masuk + keluar)).fetchall())
+        fitur = c.execute("SELECT ringkasan_perubahan FROM analisis.versi_lapisan WHERE id = %s", (b["versi_bahaya_id"],)).fetchone()[0]
+    per: dict[str, dict] = {}
+    for nama, daftar in (("masuk", masuk), ("keluar", keluar)):
+        for i in daftar:
+            per.setdefault(wil.get(i) or "(tanpa wilayah)", {"masuk": 0, "keluar": 0})[nama] += 1
+    return {"proses_id": pid, "dibandingkan_dengan": lama, "ambang": ambang, "versi": [a["versi_bahaya_id"], b["versi_bahaya_id"]],
+            "perubahan_fitur_versi_baru": fitur, "jumlah": [len(sebelum), len(sesudah)], "masuk": masuk, "keluar": keluar, "per_kelurahan": per}
+
+
+@tulis.post("/proses/{pid}/verifikasi")
+def verifikasi_proses(pid: Id, body: Oleh):
+    with buka() as c:
+        admin.verifikasi_proses(c, pid, body.oleh)
+    return {"id": pid, "status": "terverifikasi"}
+
+
+@tulis.post("/proses/{pid}/arsipkan")
+def arsipkan_proses(pid: Id):
+    with buka() as c:
+        admin.arsipkan_proses(c, pid)
+    return {"id": pid, "status": "diarsipkan"}
+
+
+@tulis.post("/gabungan", status_code=202)
+def buat_gabungan(body: GabunganIn):
+    with buka() as c:
+        gabungan.periksa(c, body.jenis, body.proses_ids, body.ambang)  # penolakan langsung 422; perhitungan di antrean
+        antrean.tambah(c, "gabungan", body.model_dump())
+    return {"status": "antre"}
+
+
+@tulis.post("/gabungan/{gid}/verifikasi")
+def verifikasi_gabungan(gid: Id, body: Oleh):
+    with buka() as c:
+        admin.verifikasi_gabungan(c, gid, body.oleh)
+    return {"id": gid, "status": "terverifikasi"}
+
+
+@tulis.post("/gabungan/{gid}/arsipkan")
+def arsipkan_gabungan(gid: Id):
+    with buka() as c:
+        admin.arsipkan_gabungan(c, gid)
+    return {"id": gid, "status": "diarsipkan"}
+
+
+@tulis.get("/antrean")
+def daftar_antrean():
+    with buka() as c:
+        return {"antrean": _baris(c.execute("SELECT id, jenis_tugas, parameter, status, percobaan, dibuat, jalankan_setelah, mulai, selesai, galat "
+                                            "FROM analisis.antrean ORDER BY id DESC LIMIT 200"))}
+
+
+def pasang(app: FastAPI) -> None:
+    app.include_router(publik)
+    app.include_router(tulis)
+
+    def jawab(status: int, pesan: str | None = None):
+        return lambda _req, err: JSONResponse(status_code=status, content={"detail": pesan or str(err)})
+
+    app.add_exception_handler(hitung.Ditolak, jawab(422))
+    app.add_exception_handler(psycopg.IntegrityError, jawab(422, "Nilai melanggar aturan basis data (mis. periode selesai sebelum mulai)."))
+    app.add_exception_handler(psycopg.DataError, jawab(422, "Nilai tidak sah."))
+    app.add_exception_handler(psycopg.OperationalError, jawab(503, "Basis data analisis tidak tersedia."))

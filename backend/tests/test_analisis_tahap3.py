@@ -168,6 +168,7 @@ def test_validasi_target(db):
 
 
 def test_peringatan(db):
+    db.execute("UPDATE analisis.lapisan SET status_kategori = 'terverifikasi' WHERE kategori = 'wilayah'")  # batas asli dev; di-rollback
     h, _ = lapisan(db, "h", BAHAYA, periode=2019)
     t, _ = lapisan(db, "t", [titik(0, 0)], jenis="titik", kategori="fasilitas", periode=2026)
     pid = jalankan(db, h, t)

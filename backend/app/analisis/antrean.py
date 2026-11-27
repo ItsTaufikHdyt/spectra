@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -29,6 +30,8 @@ WITA = timezone(timedelta(hours=8))
 KUNCI = 7_241_008  # nomor advisory lock pekerja
 JEDA_KOSONG_S = 10
 MAKS_PERCOBAAN = 3
+_aktif: tuple | None = None  # (koneksi, id tugas) yang sedang dikerjakan pekerja
+_dilepas: int | None = None
 JEDA_ULANG_S = 60  # percobaan ke-n gagal sementara -> tunggu 60 x 5^(n-1) detik
 
 
@@ -70,6 +73,26 @@ def pulihkan(conn) -> None:
     conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL WHERE status = 'berjalan'")
 
 
+def lepaskan(conn, tid: int) -> None:
+    """Penghentian normal: tugas kembali antre dan percobaannya tidak dihitung (crash dihitung oleh pulihkan)."""
+    conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL, percobaan = percobaan - 1 WHERE id = %s AND status = 'berjalan'", (tid,))
+
+
+def hentikan(stop: threading.Event) -> None:
+    """Dipanggil saat backend dimatikan (SIGTERM/SIGINT -> lifespan)."""
+    global _dilepas
+    stop.set()
+    if _aktif is None:
+        return
+    from koneksi import buka_koneksi
+
+    conn, tid = _aktif
+    _dilepas = tid
+    with buka_koneksi() as lain:
+        lepaskan(lain, tid)
+    conn.cancel()  # query berjalan dibatalkan agar advisory lock cepat lepas
+
+
 def _cek_semua(conn, p):
     for (lid,) in conn.execute("SELECT id FROM analisis.lapisan WHERE status_wfs = 'terbit' AND tersedia_di_katalog ORDER BY id").fetchall():
         # Karhutla dan Longsor sangat berat di geoportal: hanya di luar jam kerja.
@@ -102,18 +125,28 @@ def satu(conn, tugas: dict, *, simpan: bool = True) -> bool:
         commit()
         return False
     commit()
+    global _aktif
     tid, jenis, parameter, percobaan = baris
+    _aktif = (conn, tid) if simpan else None
     try:
         with conn.transaction():  # hasil tugas dan status 'selesai' tersimpan bersama, atau tidak sama sekali
             tugas[jenis](conn, parameter)
             conn.execute("UPDATE analisis.antrean SET status = 'selesai', selesai = clock_timestamp() WHERE id = %s", (tid,))
+    except KeyboardInterrupt:  # SIGINT/SIGTERM pada CLI
+        lepaskan(conn, tid)
+        commit()
+        raise
     except Exception as err:  # noqa: BLE001 — dicatat di antrean; pekerja tetap jalan
+        if tid == _dilepas:
+            return False
         log.warning("tugas %s (%s) gagal: %s", tid, jenis, err)
         if sementara(err) and percobaan < MAKS_PERCOBAAN:
             conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL, galat = %s, jalankan_setelah = now() + make_interval(secs => %s) WHERE id = %s",
                          (str(err)[:2000], JEDA_ULANG_S * 5 ** (percobaan - 1), tid))
         else:
             _gagal(conn, tid, str(err) or type(err).__name__)
+    finally:
+        _aktif = None
     commit()
     return True
 
@@ -173,6 +206,11 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+
+    def berhenti(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, berhenti)
     if perintah != "jalan":
         with buka_koneksi() as conn:
             if perintah == "semua":

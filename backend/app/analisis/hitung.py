@@ -18,12 +18,13 @@ import json
 from . import antrean
 from .ambil import hash_bangunan, versi_aktif
 from .aturan import alasan_ditolak_sebagai_bahaya
-from .kaitan import TITIK, toleransi_m
-from .nama import TYPE_BATAS_AWALAN
+from .kaitan import TITIK, _versi_batas, toleransi_m
 
-VERSI_METODE = "2"
+VERSI_METODE = "3"
 TUTUP_CELAH_M = 0.05  # celah <= 2 x nilai ini ditutup, hanya untuk penyangga dalam (zona inti)
 BEDA_TAHUN_MAKS = 3
+AMBANG = (1, 10, 25, 50)  # persen; dihitung di akhir proses ke analisis.ringkasan
+SELESAI = ("draf", "terverifikasi", "diarsipkan")
 
 
 class Ditolak(ValueError):
@@ -114,7 +115,7 @@ def hitung_proses(conn, proses_id: int) -> bool:
     kolom = bahaya["pemetaan_atribut"]["kelas"] if bahaya["berkelas"] else None
     label = json.dumps(bahaya["pemetaan_kelas"]["kode"] if bahaya["berkelas"] else {})
 
-    conn.execute("DROP TABLE IF EXISTS a_target, a_pasang, a_lebur, a_dalam, a_inti")
+    conn.execute("DROP TABLE IF EXISTS a_target, a_pasang, a_lebur, a_tutup, a_dalam, a_inti")
     q, par = sql_target(vt)
     conn.execute(f"CREATE TEMP TABLE a_target ON COMMIT DROP AS {q}", par)
     conn.execute("CREATE INDEX ON a_target USING GIST (g)")
@@ -128,8 +129,9 @@ def hitung_proses(conn, proses_id: int) -> bool:
     conn.execute("ANALYZE a_pasang")  # autovacuum tidak menyentuh tabel TEMP
     conn.execute("CREATE TEMP TABLE a_lebur ON COMMIT DROP AS SELECT COALESCE(atribut->>%s, '') AS kelas, ST_Union(geom) AS g FROM analisis.fitur "
                  "WHERE versi_id = %s GROUP BY 1", (kolom, vb))
-    conn.execute("CREATE TEMP TABLE a_dalam ON COMMIT DROP AS SELECT kelas, ST_Subdivide(ST_Buffer(ST_Buffer(ST_Buffer(g, %s), %s), %s), 256) AS g FROM a_lebur",
-                 (TUTUP_CELAH_M, -TUTUP_CELAH_M, -tol))
+    # geometri lebur per kelas bercelah tertutup: dasar zona inti DAN jarak ke tepi
+    conn.execute("CREATE TEMP TABLE a_tutup ON COMMIT DROP AS SELECT kelas, ST_Buffer(ST_Buffer(g, %s), %s) AS g FROM a_lebur", (TUTUP_CELAH_M, -TUTUP_CELAH_M))
+    conn.execute("CREATE TEMP TABLE a_dalam ON COMMIT DROP AS SELECT kelas, ST_Subdivide(ST_Buffer(g, %s), 256) AS g FROM a_tutup", (-tol,))
     conn.execute("CREATE INDEX ON a_dalam USING GIST (g)")
     conn.execute("ANALYZE a_dalam")
     conn.execute("CREATE TEMP TABLE a_inti ON COMMIT DROP AS SELECT DISTINCT t.id, d.kelas FROM a_target t JOIN a_dalam d ON ST_Intersects(t.g, d.g)")
@@ -140,10 +142,11 @@ def hitung_proses(conn, proses_id: int) -> bool:
         "panjang_tumpang_m, kena_penyangga_luar, kena_penyangga_dalam, zona_keyakinan, kelas_bahaya) "
         "SELECT %(pid)s, x.fitur_id, x.id, t.metode, u.luas, 100 * COALESCE(u.luas / NULLIF(ST_Area(t.g), 0), u.panjang / NULLIF(ST_Length(t.g), 0)), "
         "CASE WHEN ST_Dimension(t.g) = 2 THEN x.pusat END, CASE WHEN ST_Dimension(t.g) = 0 THEN x.kena END, "
-        "CASE WHEN ST_Dimension(t.g) = 0 THEN ST_Distance(t.g, ST_Boundary(f.geom)) * CASE WHEN x.kena THEN -1 ELSE 1 END END, u.panjang, true, "
+        "CASE WHEN ST_Dimension(t.g) = 0 THEN ST_Distance(t.g, ST_Boundary(w.g)) * CASE WHEN ST_Intersects(t.g, w.g) THEN -1 ELSE 1 END END, u.panjang, true, "
         "x.kena AND i.id IS NOT NULL, CASE WHEN x.kena AND i.id IS NOT NULL THEN 'inti' WHEN x.kena THEN 'tepi' ELSE 'sekitar' END, "
         "%(label)s::jsonb ->> (f.atribut->>%(kolom)s::text) "
         "FROM a_pasang x JOIN a_target t ON t.id = x.id JOIN analisis.fitur f ON f.id = x.fitur_id "
+        "JOIN a_tutup w ON w.kelas = COALESCE(f.atribut->>%(kolom)s::text, '') "
         "LEFT JOIN a_inti i ON i.id = x.id AND i.kelas = COALESCE(f.atribut->>%(kolom)s::text, '') "
         "CROSS JOIN LATERAL (SELECT "
         "  CASE WHEN ST_Dimension(t.g) = 2 THEN x.luas END AS luas, "
@@ -151,9 +154,16 @@ def hitung_proses(conn, proses_id: int) -> bool:
         {"pid": proses_id, "label": label, "kolom": kolom})
     _simpan_objek(conn, proses_id, vt, vb)
     peringatan = _peringatan(conn, bahaya, target, label)
+    vw = _versi_wilayah(conn) if jenis == "bangunan" else None
+    if jenis == "bangunan":
+        peringatan.append("Pemeriksaan beda periode belum aktif: target bangunan tidak punya tahun.")
+        if vw is None:
+            peringatan.append("Belum ada wilayah dari batas terverifikasi; rincian per wilayah tidak dihitung.")
+    _simpan_ringkasan(conn, proses_id, vw)
     h_target = hash_bangunan(conn) if jenis == "bangunan" else conn.execute("SELECT hash FROM analisis.versi_lapisan WHERE id = %s", (vt,)).fetchone()[0]
     conn.execute("UPDATE analisis.proses SET status = 'draf', hash_target = %s, peringatan = %s::jsonb, waktu_mulai = %s, waktu_selesai = clock_timestamp(), "
-                 "durasi_detik = extract(epoch FROM clock_timestamp() - %s) WHERE id = %s", (h_target, json.dumps(peringatan), mulai, mulai, proses_id))
+                 "durasi_detik = extract(epoch FROM clock_timestamp() - %s), versi_wilayah_id = %s, "
+                 "luas_bahaya_m2 = (SELECT COALESCE(jsonb_object_agg(kelas, ST_Area(g)), '{}') FROM a_lebur) WHERE id = %s", (h_target, json.dumps(peringatan), mulai, mulai, vw, proses_id))
     return True
 
 
@@ -162,18 +172,16 @@ def _peringatan(conn, bahaya: dict, target: dict | None, label: str) -> list[str
     hasil = []
     if not conn.execute("SELECT count(*) FROM a_lebur").fetchone()[0]:
         hasil.append("Lapisan bahaya berisi 0 fitur.")
-    batas = conn.execute("SELECT v.id FROM analisis.versi_lapisan v JOIN analisis.lapisan l ON l.id = v.lapisan_id WHERE v.status = 'aktif' "
-                         "AND l.type_name LIKE %s AND l.type_name NOT LIKE %s ORDER BY v.id DESC LIMIT 1",
-                         (TYPE_BATAS_AWALAN + "%", TYPE_BATAS_AWALAN + "rt%")).fetchone()
-    if batas is None:
-        hasil.append("Batas kota belum tersedia; cakupan tidak dapat diperiksa.")
+    batas = _versi_batas(conn, False)
+    kota = batas and conn.execute("SELECT sum(ST_Area(geom)) FROM analisis.fitur WHERE versi_id = %s", (batas,)).fetchone()[0]
+    if not kota:
+        hasil.append("Batas wilayah terverifikasi belum tersedia; pemeriksaan cakupan dilewati.")
     else:
         # potongan gabungan tidak saling tumpang, demikian pula poligon kelurahan: luas irisannya bisa dijumlahkan
-        kota = conn.execute("SELECT sum(ST_Area(geom)) FROM analisis.fitur WHERE versi_id = %s", (batas[0],)).fetchone()[0]
         baris = conn.execute(
             "WITH h AS (SELECT kelas, ST_Subdivide(g, 256) g FROM a_lebur) "
             "SELECT h.kelas, 100 * sum(ST_Area(ST_Intersection(h.g, k.geom))) / %s FROM h JOIN analisis.fitur_potong k ON k.versi_id = %s AND ST_Intersects(h.g, k.geom) "
-            "GROUP BY 1 ORDER BY 1", (kota, batas[0])).fetchall()
+            "GROUP BY 1 ORDER BY 1", (kota, batas)).fetchall()
         if not any(p > 0 for _, p in baris):
             hasil.append("Cakupan bahaya tidak bersinggungan dengan kota.")
         for kelas, persen in baris:
@@ -224,17 +232,59 @@ def persen_per_target(conn, proses_id: int) -> dict[str, float]:
     return dict(conn.execute("SELECT id_target, persen FROM analisis.hasil_objek WHERE proses_id = %s AND zona_keyakinan <> 'sekitar'", (proses_id,)).fetchall())
 
 
-def ringkasan(conn, proses_id: int, *, ambang: float = 10) -> dict:
-    """Tiga definisi + rentang ketidakpastian + zona keyakinan per objek. Proses yang belum selesai: status saja, TANPA angka."""
-    status = conn.execute("SELECT status FROM analisis.proses WHERE id = %s", (proses_id,)).fetchone()
-    if status is None:
-        raise Ditolak(f"Proses {proses_id} tidak ada.")
-    if status[0] not in ("draf", "terverifikasi", "diarsipkan"):
-        return {"status": status[0]}
-    baris = conn.execute("SELECT zona_keyakinan, pusat_di_dalam, persen FROM analisis.hasil_objek WHERE proses_id = %s", (proses_id,)).fetchall()
+def _versi_wilayah(conn) -> int | None:
+    baris = conn.execute("SELECT w.id FROM analisis.versi_wilayah w JOIN analisis.versi_lapisan v ON v.id = w.versi_kelurahan_id "
+                         "JOIN analisis.lapisan l ON l.id = v.lapisan_id WHERE l.status_kategori = 'terverifikasi' AND w.status <> 'diarsipkan' ORDER BY w.id DESC LIMIT 1").fetchone()
+    return baris[0] if baris else None
+
+
+def _simpan_ringkasan(conn, proses_id: int, vw: int | None) -> None:
+    """Dari hasil_objek + a_target: ambang x tingkat wilayah x zona. Tanpa versi wilayah hanya tingkat kota."""
+    kelompok = "()" if vw is None else "GROUPING SETS ((), (w.kecamatan), (w.kecamatan, w.kelurahan), (w.kecamatan, w.kelurahan, w.rt))"
+    kolom = "'kota', NULL, NULL, NULL" if vw is None else (
+        "CASE GROUPING(w.kecamatan, w.kelurahan, w.rt) WHEN 7 THEN 'kota' WHEN 3 THEN 'kecamatan' WHEN 1 THEN 'kelurahan' ELSE 'rt' END, w.kecamatan, w.kelurahan, w.rt")
+    conn.execute(
+        "INSERT INTO analisis.ringkasan (proses_id, ambang, tingkat, kecamatan, kelurahan, rt, zona_keyakinan, objek, pusat_di_dalam, minimal_ambang, luas_tumpang_m2, luas_objek_m2) "
+        f"SELECT %(pid)s, a.ambang, {kolom}, o.zona_keyakinan, count(*), count(*) FILTER (WHERE o.pusat_di_dalam), count(*) FILTER (WHERE m.lolos), "  # kolom dari kode
+        "sum(o.luas_tumpang_m2) FILTER (WHERE m.lolos), sum(ST_Area(t.g)) FILTER (WHERE m.lolos) "
+        "FROM analisis.hasil_objek o JOIN a_target t ON t.id = o.id_target "
+        "LEFT JOIN analisis.wilayah_bangunan w ON w.versi_wilayah_id = %(vw)s::int AND w.id_bangunan = o.id_target "
+        "CROSS JOIN unnest(%(ambang)s::int[]) a(ambang) "
+        "CROSS JOIN LATERAL (SELECT o.zona_keyakinan <> 'sekitar' AND COALESCE(o.persen >= a.ambang - 1e-9, false) AS lolos) m "
+        f"WHERE o.proses_id = %(pid)s GROUP BY a.ambang, o.zona_keyakinan, {kelompok}",
+        {"pid": proses_id, "vw": vw, "ambang": list(AMBANG)})
+
+
+def _angka(baris: list[tuple], titik: bool) -> dict:
+    """Satukan baris per zona (zona, objek, pusat, minimal, luas_tumpang, luas_objek) menjadi tiga definisi + rentang."""
     zona = dict.fromkeys(("inti", "tepi", "sekitar"), 0)
-    for z, _, _ in baris:
-        zona[z] += 1
-    return {"status": status[0], "bersinggungan": zona["inti"] + zona["tepi"], "pusat_di_dalam": sum(p for _, p, _ in baris), "ambang": ambang,
-            "persen_minimal_ambang": sum(z != "sekitar" and v is not None and v >= ambang - 1e-9 for z, _, v in baris),
-            "rentang": [zona["inti"], len(baris)], "zona": zona}
+    for r in baris:
+        zona[r[0]] = r[1]
+    return {"bersinggungan": zona["inti"] + zona["tepi"], "pusat_di_dalam": sum(r[2] for r in baris),
+            "persen_minimal_ambang": None if titik else sum(r[3] for r in baris),  # titik tidak punya persen
+            "rentang": [zona["inti"], sum(zona.values())], "zona": zona,
+            "luas_tumpang_m2": sum(r[4] or 0 for r in baris), "luas_objek_terdampak_m2": sum(r[5] or 0 for r in baris)}
+
+
+def ringkasan(conn, proses_id: int, *, ambang: int = 10) -> dict:
+    """Dibaca dari analisis.ringkasan. Proses yang belum selesai atau belum punya ringkasan: status saja, TANPA angka."""
+    p = conn.execute("SELECT p.status, p.luas_bahaya_m2, l.jenis_geometri FROM analisis.proses p LEFT JOIN analisis.versi_lapisan v ON v.id = p.versi_target_id "
+                     "LEFT JOIN analisis.lapisan l ON l.id = v.lapisan_id WHERE p.id = %s", (proses_id,)).fetchone()
+    if p is None:
+        raise Ditolak(f"Proses {proses_id} tidak ada.")
+    status, luas, geom_target = p
+    if status not in SELESAI or luas is None:
+        return {"status": status}
+    if ambang not in AMBANG:
+        raise Ditolak(f"Ambang ringkasan harus salah satu dari {AMBANG}.")
+    kelompok: dict[tuple, list] = {("kota", None, None, None): []}
+    for r in conn.execute("SELECT tingkat, kecamatan, kelurahan, rt, zona_keyakinan, objek, pusat_di_dalam, minimal_ambang, luas_tumpang_m2, luas_objek_m2 "
+                          "FROM analisis.ringkasan WHERE proses_id = %s AND ambang = %s ORDER BY tingkat, kecamatan, kelurahan, rt", (proses_id, ambang)).fetchall():
+        kelompok.setdefault(r[:4], []).append(r[4:])
+    titik = geom_target == "titik"
+    wilayah = {t: [] for t in ("kecamatan", "kelurahan", "rt")}
+    for (tingkat, kec, kel, rt), baris in kelompok.items():
+        if tingkat != "kota":
+            wilayah[tingkat].append({"kecamatan": kec, "kelurahan": kel, "rt": rt, **_angka(baris, titik)})
+    return {"status": status, "ambang": ambang, **_angka(kelompok[("kota", None, None, None)], titik), "luas_bahaya_m2": sum(luas.values()),
+            "luas_bahaya_per_kelas_m2": {k: v for k, v in luas.items() if k}, "wilayah": wilayah}

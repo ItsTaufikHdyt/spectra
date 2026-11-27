@@ -214,7 +214,8 @@ def _proses_ulang(conn, lapisan_id: int, versi: int) -> None:
         "SELECT p.id, p.versi_bahaya_id, vb.lapisan_id, p.jenis_target, p.versi_target_id, vt.lapisan_id, p.hash_target, p.toleransi_m "
         "FROM analisis.proses p JOIN analisis.versi_lapisan vb ON vb.id = p.versi_bahaya_id JOIN analisis.lapisan lb ON lb.id = vb.lapisan_id "
         "LEFT JOIN analisis.versi_lapisan vt ON vt.id = p.versi_target_id "
-        "WHERE p.status = 'terverifikasi' AND lb.status_kategori = 'terverifikasi' AND (vb.lapisan_id = %s OR vt.lapisan_id = %s)",
+        "WHERE p.status = 'terverifikasi' AND lb.status_kategori = 'terverifikasi' AND (vb.lapisan_id = %s OR vt.lapisan_id = %s) "
+        "AND NOT EXISTS (SELECT 1 FROM analisis.proses g WHERE g.menggantikan_proses_id = p.id AND g.status = 'terverifikasi')",
         (lapisan_id, lapisan_id)).fetchall()
     for pid, v_bahaya, l_bahaya, jenis, v_target, l_target, h_target, toleransi in baris:
         if l_bahaya == lapisan_id:
@@ -227,6 +228,8 @@ def _proses_ulang(conn, lapisan_id: int, versi: int) -> None:
             h_target = hash_bangunan(conn)
         else:
             v_target, h_target = versi_aktif(conn, l_target)[:2]
+        # satu pengganti hidup per proses: yang belum diverifikasi diarsipkan
+        conn.execute("UPDATE analisis.proses SET status = 'diarsipkan' WHERE menggantikan_proses_id = %s AND status IN ('antre', 'draf', 'gagal')", (pid,))
         baru = conn.execute("INSERT INTO analisis.proses (versi_bahaya_id, jenis_target, versi_target_id, hash_target, toleransi_m, versi_metode, menggantikan_proses_id) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id", (v_bahaya, jenis, v_target, h_target, toleransi, VERSI_METODE, pid)).fetchone()[0]
         antrean.tambah(conn, "hitung", {"proses_id": baru})
