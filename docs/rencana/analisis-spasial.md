@@ -10,8 +10,8 @@ Terakhir diperbarui: 2026-11-27.
 
 - [x] **Tahap 0** — inventaris rinci (2026-11-26, disetujui)
 - [x] **Tahap 1** — skema `analisis` (migrasi 0006), sinkron katalog, nama wilayah, aturan bahaya (disetujui)
-- [ ] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean (selesai di dev dan disetujui 2026-11-27)
-- [ ] **Tahap 3** — perhitungan dan pengaman
+- [x] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean (selesai di dev dan disetujui 2026-11-27)
+- [ ] **Tahap 3** — perhitungan dan pengaman (selesai di dev 2026-11-27, sudah direview: `data-pipeline/reports/review_tahap2_3.md`)
 - [ ] **Tahap 4** — API
 - [ ] **Tahap 5** — frontend
 - [ ] **Tahap 6** — verifikasi, kinerja, dokumen → **BERHENTI & LAPOR**
@@ -62,8 +62,8 @@ CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.
   dan tidak diperlukan: minta 4326, lalu transform ke 32650.
 - **Tidak ada kolom tanggal kejadian** di lapisan banjir mana pun; periode hanya dari judul.
 - `kedalaman`/`durasi` berupa **teks bebas** ("10 - 15 cm", "0,5 Jam").
-- **Skala tidak ada di metadata mana pun**; diisi dari nama layer (`sumber_skala=nama_layer`). Toleransi: 1:25.000 →
-  12,5 m; 1:10.000 dan 1:5.000 → 5 m. Status Jalan dan batas wilayah tanpa skala.
+- **Skala tidak ada di metadata mana pun**; diisi dari nama layer (`sumber_skala=nama_layer`). Toleransi tunggal `toleransi_m = 0,0005 × skala`
+  (25k → 12,5 m; 10k → 5 m; 5k → 2,5 m), untuk penyangga ketidakpastian dan kandidat setara kaitan fasilitas. Status Jalan dan batas wilayah tanpa skala.
 - **Ketidakpastian besar:** Banjir 2024 × bangunan: 3.065 bersinggungan; penyangga −12,5 m 2.020 (−34%); +12,5 m 4.282
   (+40%). Luas tumpang 369.591 m². 73 bangunan tanpa footprint.
 - Tanpa abstrak: Banjir 2025, Rawan Banjir, Karhutla, Longsor. Temuan metadata, jangan dikarang.
@@ -169,8 +169,7 @@ CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.
   `versi_lapisan.tanggal_rekaman_csw`/`waktu_cek`, `proses`/`gabungan.waktu_verifikasi`.
 - `hash_target` bangunan = sha256 daftar `ID:md5(tapak, atau LoD2)` (`ambil.hash_bangunan`).
 - "Kandidat setara" kaitan fasilitas = selisih jarak ≤ toleransi lapisan fasilitas (0,5 mm × skala; 1:5.000 → 2,5 m).
-  Kandidat terdekat tanpa tapak (lewat bbox LoD2) → `tinjau`. Catatan: "Keputusan bawaan" Tahap 0 menyebut toleransi
-  1:5.000 = 5 m untuk penyangga ketidakpastian; **perlu diputuskan sebelum Tahap 3** apakah ikut 0,5 mm × skala.
+  Kandidat terdekat tanpa tapak (lewat bbox LoD2) → `tinjau`.
 - Migrasi 0008: `versi_lapisan.status` (`aktif`/`ditahan`/`ditolak`) dan `analisis.upaya_gagal`. Jumlah fitur turun >50% →
   `ditahan`; sumber kosong padahal versi aktif berisi → upaya gagal. Admin: `python -m app.analisis.antrean
   terima|tolak <versi_id> <nama>` atau `kosong <lapisan_id>` (API menyusul di Tahap 4).
@@ -201,7 +200,44 @@ CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.
   - `multi_bahaya` → per bangunan: daftar bahaya + kelas + persen; matriks kombinasi
 - Atribut teks bebas: keputusan 8. Pencocokan nama wilayah: keputusan 9.
 
+### Catatan pelaksanaan Tahap 3
+
+- `hitung.py` (validasi `Ditolak`, `buat_proses`, `hitung_proses`, `ringkasan`, `persen_per_target`), `gabungan.py`; tugas
+  antrean `hitung` dan `gabungan`. Migrasi 0009: Karhutla (`indkhl`) dan Longsor (`indls`) **berkelas**, arti kelas belum
+  dikonfirmasi → 422 seperti Rawan Banjir. Cakupan per kelas: Karhutla Rendah 3,2% / Sedang 95,6%; Longsor 22,2% / 69,3% / 6,6%.
+- Penyangga dalam dihitung dari **gabungan fitur per kelas**. Tahap 0 menyusutkan per fitur, sehingga inti Banjir 2024
+  terlalu kecil (2.020; benar 2.122). Penyangga luar = jarak ≤ toleransi.
+- Banjir 2024 utama 3.069 = 3.065 bertapak + 4 tanpa tapak (bbox).
+- Luas irisan dijumlah dari potongan `ST_Subdivide` fitur yang sama (Longsor tidak selesai dalam 300 s dengan fitur utuh).
+- Persen per objek untuk ambang = gabungan semua fitur yang mengenainya (tanpa hitung ganda).
+- **Terukur** (bangunan, dev): banjir 1,7–3,0 s; longsor 23 s; karhutla 59 s (margin 1 s). `ringkasan` banjir ≤0,1 s,
+  longsor 13 s, karhutla 28 s → Tahap 4 harus menyimpan/cache persen per objek (target < 300 ms).
+- **Dibawa ke Tahap 4:** `Ditolak` → HTTP 422; verifikasi proses pengganti memicu gabungan ulang.
+
 ## Tahap 4 — API
+
+**Dari review Tahap 2-3:**
+
+- (#6) perubahan `type_name` harus membatalkan verifikasi (dan memperbarui skala dari nama layer).
+- (#9) jangan membuat pengganti untuk proses yang sudah punya pengganti terverifikasi.
+- (#11) deret kejadian menolak periode yang tumpang tindih; pesan jelas bila label periode kosong.
+- (#12) peringatan cakupan memakai batas wilayah terverifikasi dan tahan versi kosong.
+- `jarak_ke_tepi_m` dihitung terhadap geometri lebur per kelas, bukan per fitur asal.
+- (#4) peringatan beda periode **belum aktif: target bangunan tidak punya tahun**.
+- Tabel ringkasan dibangun dari `analisis.hasil_objek`. Median 3 kali waktu proses belum diukur (Karhutla ±90 s, sekali).
+
+**Keputusan 2026-11-27:**
+
+- Ringkasan tetap < 300 ms lewat **tabel ringkasan yang dihitung di akhir proses**: ambang 1/10/25/50 × kecamatan/
+  kelurahan/RT × zona keyakinan (migrasi baru). Endpoint tidak menghitung persen per bangunan saat diminta.
+- Karhutla: `pemetaan_kelas` boleh diverifikasi dari nilai atribut (Rendah→rendah, Sedang→sedang,
+  `sumber_konfirmasi="label dari nilai atribut indkhl"`), **dijalankan pemilik**, bukan oleh agen. Perintah (dari
+  `backend/`, id lapisan dev = 7):
+  `.venv/bin/python -m app.analisis.admin kelas 7 "label dari nilai atribut indkhl" "<nama>" Rendah=rendah Sedang=sedang`
+  lalu `.venv/bin/python -m app.analisis.admin verifikasi 7 "<nama>"`.
+- Longsor dan Rawan Banjir tetap ditunda.
+- **Angka banjir belum boleh dipakai di laporan** sampai dibandingkan dengan data BPBD (poligon kemungkinan kawasan
+  terdampak, bukan batas genangan). Label tetap "area genangan tercatat".
 
 **Publik** (hanya terverifikasi, cache server):
 
@@ -263,7 +299,7 @@ publik tidak melihat draf.
 - **Ketepatan:** Banjir 2024 × bangunan untuk 3 kelurahan dicocokkan dengan query PostGIS manual yang ditulis terpisah
   (dan QGIS bila bisa). Selisih harus 0.
 - **Target kinerja** (ukur dan laporkan; bila gagal laporkan penyebabnya, jangan turunkan target):
-  - satu proses bangunan × satu lapisan banjir < 60 detik (termasuk 3 lintasan penyangga)
+  - satu proses bangunan × satu lapisan < 3 menit, median 3 kali ukur (direvisi pemilik 2026-11-27; semula < 60 detik)
   - sinkron katalog + cek pembaruan tanpa perubahan < 1 menit dan tanpa unduhan WFS
   - ringkasan panel < 300 ms (cache hangat)
   - pewarnaan ≥1.000 bangunan tanpa penurunan FPS dibanding baseline mode Hemat/Seimbang

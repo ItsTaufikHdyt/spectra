@@ -28,12 +28,24 @@ metadatanya lemah, dan dapat berubah sewaktu-waktu. Angka per bangunan mudah dib
 7. **Label karhutla.** "Rawan Kebakaran Hutan dan Lahan" adalah karhutla, tidak pernah dilabeli kebakaran bangunan.
 8. **Hasil terpisah dari data bangunan** (ADR-006): `core.bangunan` dan tile tidak diubah.
 
+Toleransi = 0,0005 × skala. Penyusutan (−toleransi) dihitung dari gabungan fitur per kelas, bukan per fitur, agar tepi
+bersama antar-poligon tidak dianggap tepi bahaya; hasil tetap tertaut ke fitur asal.
+
+Kinerja (direvisi 2026-11-27): satu proses < 3 menit (median 3 kali ukur); ringkasan < 300 ms dari tabel ringkasan yang
+dihitung di akhir proses (direncanakan, Tahap 4).
+
+Celah antar-poligon ≤ 10 cm ditutup (geometri lebur per kelas diperbesar 0,05 m lalu diperkecil 0,05 m, baru disusutkan
+sebesar toleransi), **hanya untuk penyangga dalam/zona inti**. Pembanding 1 m berbeda paling banyak 10 bangunan per
+periode banjir. Ukuran per objek disimpan saat proses (`hasil_objek`); gabungan hanya dari data bangunan yang sama.
+
 ## Terbuka
+- Apakah poligon banjir adalah batas genangan atau kawasan terdampak: bandingkan dengan data BPBD sebelum angkanya
+  dipakai di laporan.
 - Arti `kode_bnjr` 1/2/3 pada Rawan Banjir.
 - Autentikasi: token admin dari env hanya sementara.
 - Ambang bawaan untuk angka utama publik (pilihan 1/10/25/50%; contoh API memakai 10%).
 - Pembakuan ejaan wilayah terhadap daftar kode wilayah Kemendagri.
-- Definisi `hash_target` untuk data bangunan.
+- Arti kelas `indkhl` (Karhutla) dan `indls` (Longsor).
 - Cek pembaruan otomatis (disiapkan, nonaktif).
 
 ## Konsekuensi
