@@ -8,7 +8,7 @@ Antrean tugas berat di analisis.antrean: satu per satu, satu pekerja (dijaga adv
   .venv/bin/python -m app.analisis.antrean terima|tolak <versi_id> <nama admin>   # versi yang ditahan
   .venv/bin/python -m app.analisis.antrean kosong <lapisan_id>                    # terima lapisan yang memang dikosongkan
 
-Backend menjalankan pekerja yang sama di thread latar. Tugas tanpa penanganan (mis. 'hitung', Tahap 3) dibiarkan antre.
+Backend menjalankan pekerja yang sama di thread latar. Tugas tanpa penanganan dibiarkan antre.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def _cek_semua(conn, p):
 
 
 def penanganan() -> dict:
-    from . import ambil, kaitan, katalog
+    from . import ambil, gabungan, hitung, kaitan, katalog
 
     return {
         "sinkron": lambda c, p: katalog.sinkron(c),
@@ -86,6 +86,8 @@ def penanganan() -> dict:
         "cek": lambda c, p: ambil.cek(c, p["lapisan_id"], paksa=p.get("paksa", False), terima_kosong=p.get("kosong", False)),
         "wilayah": lambda c, p: kaitan.susun_wilayah(c),
         "kaitan": lambda c, p: kaitan.kaitkan_fasilitas(c, p["versi_id"]),
+        "hitung": lambda c, p: hitung.tugas(c, p["proses_id"]),
+        "gabungan": lambda c, p: gabungan.buat(c, p["jenis"], p["proses_ids"], p["ambang"]),
     }
 
 

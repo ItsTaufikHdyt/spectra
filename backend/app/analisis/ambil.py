@@ -17,7 +17,6 @@ from .katalog import WFS_URL, ambil_skema
 from sources.base import guess_name_field  # noqa: E402 — sys.path disiapkan oleh geoportal
 from sources.wfs import Wfs  # noqa: E402
 
-VERSI_METODE = "1"
 HALAMAN, JEDA_S, TIMEOUT_S = 500, 1.0, 120
 DIMENSI = {"titik": 1, "garis": 2, "poligon": 3}  # argumen ST_CollectionExtract
 
@@ -208,7 +207,9 @@ def hash_bangunan(conn, tabel: str = "core.bangunan") -> str:
 
 def _proses_ulang(conn, lapisan_id: int, versi: int) -> None:
     """Setiap proses terverifikasi yang memakai lapisan ini mendapat pengganti berstatus antre; proses lama tidak diubah.
-    "Sumber sudah diperbarui" diturunkan dari adanya versi yang lebih baru. Perhitungannya (tugas 'hitung') ada di Tahap 3."""
+    "Sumber sudah diperbarui" diturunkan dari adanya versi yang lebih baru. Perhitungannya: tugas 'hitung' (hitung.py)."""
+    from .hitung import VERSI_METODE  # hitung mengimpor modul ini
+
     baris = conn.execute(
         "SELECT p.id, p.versi_bahaya_id, vb.lapisan_id, p.jenis_target, p.versi_target_id, vt.lapisan_id, p.hash_target, p.toleransi_m "
         "FROM analisis.proses p JOIN analisis.versi_lapisan vb ON vb.id = p.versi_bahaya_id JOIN analisis.lapisan lb ON lb.id = vb.lapisan_id "

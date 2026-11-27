@@ -10,6 +10,7 @@ katalog -> tersedia_di_katalog=false (tidak dihapus). Data fitur tidak diambil d
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -27,8 +28,8 @@ WFS_URL = "https://geoportal.bontangkota.go.id/geoserver/ows"
 # Usulan kategori per type name (menunggu verifikasi admin). (kategori, subkategori, sifat, berkelas)
 _T = {
     "rwnbanjir_ar_25k": ("bahaya", "banjir", "zona", True),
-    "kebakaranhutla_ar_10k": ("bahaya", "karhutla", "zona", False),
-    "tanahlongsor_ar_10k": ("bahaya", "longsor", "zona", False),
+    "kebakaranhutla_ar_10k": ("bahaya", "karhutla", "zona", True),
+    "tanahlongsor_ar_10k": ("bahaya", "longsor", "zona", True),
     "rumahsakit_pt_5k": ("fasilitas", "kesehatan", None, False),
     "puskesmas_pt_5k": ("fasilitas", "kesehatan", None, False),
     "klinik_pt_5k": ("fasilitas", "kesehatan", None, False),
@@ -40,6 +41,9 @@ _T = {
     "jalan_ln_rdtr": ("jaringan", "jalan", None, False),
     "sungai_ln_5k": ("jaringan", "air", None, False),
 }
+
+# Kolom kelas lapisan berkelas (arti nilainya belum dikonfirmasi).
+_KOLOM_KELAS = {"rwnbanjir_ar_25k": "kode_bnjr", "kebakaranhutla_ar_10k": "indkhl", "tanahlongsor_ar_10k": "indls"}
 
 
 def usulan(type_name: str | None) -> dict:
@@ -137,6 +141,8 @@ def sinkron(conn, *, rekaman=ambil_rekaman, crs=ambil_crs, skema=ambil_skema) ->
         cur = conn.execute("SELECT judul, jenis_geometri FROM analisis.lapisan WHERE csw_identifier = %s", (r["id"],)).fetchone()
         if cur is None:
             baris = {"csw_identifier": r["id"], "jenis_geometri": jenis, **meta, **usulan(tn), **periode_dari_judul(r["judul"] if usulan(tn)["sifat"] == "kejadian" else "")}
+            if kolom_kelas := _KOLOM_KELAS.get((tn or "").split(":")[-1]):
+                baris["pemetaan_atribut"] = json.dumps({"kelas": kolom_kelas})
             if (skala := skala_dari_nama(tn)) is not None:
                 baris.update(skala=skala, sumber_skala="nama_layer")
             kolom = ", ".join(baris)
