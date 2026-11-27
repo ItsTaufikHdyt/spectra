@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from . import geoportal
 from .analisis import antrean
-from .analisis.api import pasang as pasang_analisis
+from .analisis.api import pasang as pasang_analisis, periksa_token, tutup_pool
 from .statistik import router as statistik_router
 from .terkini import router as terkini_router
 from .geoportal import GeoportalError, explain
@@ -46,10 +46,12 @@ if _ENV.is_file():
 @asynccontextmanager
 async def _siklus(_app):
     """Pekerja antrean analisis; ANALISIS_PEKERJA=false mematikannya."""
+    periksa_token()
     stop = antrean.mulai_pekerja() if os.environ.get("ANALISIS_PEKERJA", "true").lower() == "true" else None
     yield
     if stop:
         antrean.hentikan(stop)
+    tutup_pool()
 
 
 app = FastAPI(title="spectra backend", lifespan=_siklus, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")

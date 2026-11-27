@@ -32,6 +32,7 @@ JEDA_KOSONG_S = 10
 MAKS_PERCOBAAN = 3
 _aktif: tuple | None = None  # (koneksi, id tugas) yang sedang dikerjakan pekerja
 _dilepas: int | None = None
+_gembok = threading.Lock()  # klaim tugas dan penghentian tidak boleh berselang-seling
 JEDA_ULANG_S = 60  # percobaan ke-n gagal sementara -> tunggu 60 x 5^(n-1) detik
 
 
@@ -81,16 +82,26 @@ def lepaskan(conn, tid: int) -> None:
 def hentikan(stop: threading.Event) -> None:
     """Dipanggil saat backend dimatikan (SIGTERM/SIGINT -> lifespan)."""
     global _dilepas
-    stop.set()
-    if _aktif is None:
-        return
+    with _gembok:  # menunggu klaim yang sedang berlangsung, agar tugasnya terlihat di _aktif
+        stop.set()
+        aktif = _aktif
+        if aktif is None:
+            return
+        conn, tid = aktif
+        _dilepas = tid
     from koneksi import buka_koneksi
 
-    conn, tid = _aktif
-    _dilepas = tid
-    with buka_koneksi() as lain:
-        lepaskan(lain, tid)
-    conn.cancel()  # query berjalan dibatalkan agar advisory lock cepat lepas
+    try:
+        with buka_koneksi() as lain:
+            lepaskan(lain, tid)
+        conn.cancel()  # query berjalan dibatalkan agar advisory lock cepat lepas
+    except psycopg.Error as err:
+        log.warning("tugas %s tidak dapat dikembalikan: %s", tid, type(err).__name__)
+
+
+def _berhenti_cli(*_):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # SIGTERM kedua tidak memotong pengembalian tugas
+    raise KeyboardInterrupt
 
 
 def _cek_semua(conn, p):
@@ -114,20 +125,22 @@ def penanganan() -> dict:
     }
 
 
-def satu(conn, tugas: dict, *, simpan: bool = True) -> bool:
+def satu(conn, tugas: dict, *, simpan: bool = True, stop: threading.Event | None = None) -> bool:
     """Kerjakan satu tugas jatuh tempo. False bila tidak ada. simpan=False (tes): tanpa commit."""
+    global _aktif
     commit = conn.commit if simpan else lambda: None
-    baris = conn.execute(
+    with _gembok:
+        if stop is not None and stop.is_set():
+            return False
+        baris = conn.execute(
         "UPDATE analisis.antrean SET status = 'berjalan', mulai = now(), galat = NULL, percobaan = percobaan + 1 WHERE id = ("
         "SELECT id FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = ANY(%s) AND (jalankan_setelah IS NULL OR jalankan_setelah <= now()) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter, percobaan", (list(tugas),)).fetchone()
-    if baris is None:
         commit()
-        return False
-    commit()
-    global _aktif
-    tid, jenis, parameter, percobaan = baris
-    _aktif = (conn, tid) if simpan else None
+        if baris is None:
+            return False
+        tid, jenis, parameter, percobaan = baris
+        _aktif = (conn, tid) if simpan else None
     try:
         with conn.transaction():  # hasil tugas dan status 'selesai' tersimpan bersama, atau tidak sama sekali
             tugas[jenis](conn, parameter)
@@ -166,7 +179,7 @@ def _jalankan(stop: threading.Event, *, sampai_kosong: bool) -> None:
                 tambah(conn, "sinkron", {"otomatis": True}, setelah=pukul_dua_wita())
                 tambah(conn, "cek_semua", {"otomatis": True}, setelah=pukul_dua_wita())
                 conn.commit()
-            if not satu(conn, tugas):
+            if not satu(conn, tugas, stop=stop):
                 if sampai_kosong:
                     return
                 stop.wait(JEDA_KOSONG_S)
@@ -206,11 +219,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-
-    def berhenti(*_):
-        raise KeyboardInterrupt
-
-    signal.signal(signal.SIGTERM, berhenti)
+    signal.signal(signal.SIGTERM, _berhenti_cli)
     if perintah != "jalan":
         with buka_koneksi() as conn:
             if perintah == "semua":

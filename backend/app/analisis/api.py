@@ -13,6 +13,8 @@ import hmac
 import io
 import json
 import os
+import re
+import threading
 from contextlib import contextmanager
 from datetime import date
 from typing import Annotated, Literal
@@ -27,20 +29,55 @@ from ..statistik import DP  # noqa: F401 — menambahkan data-pipeline/db ke sys
 from . import admin, ambil, antrean, gabungan, hitung
 
 HALAMAN = 500
+POOL_MAKS, BATAS_QUERY, TUNGGU_POOL_S = 8, "10s", 5
+_pool = None
+_gembok_pool = threading.Lock()
+
+
+def _kolam():
+    """Pool untuk permintaan publik: koneksi ke database terbatas dan tiap query dibatasi waktunya."""
+    global _pool
+    with _gembok_pool:
+        if _pool is None:
+            from koneksi import parameter
+            from psycopg_pool import ConnectionPool
+
+            _pool = ConnectionPool(kwargs={**parameter(), "options": f"-c statement_timeout={BATAS_QUERY}"}, min_size=0, max_size=POOL_MAKS,
+                                   timeout=TUNGGU_POOL_S, check=ConnectionPool.check_connection, open=True)
+        return _pool
+
+
+def tutup_pool() -> None:
+    global _pool
+    with _gembok_pool:
+        if _pool is not None:
+            _pool.close()
+            _pool = None
 
 
 @contextmanager
-def buka():
-    """Satu transaksi per permintaan (diganti di tes)."""
+def buka(admin_: bool = True):
+    """Satu transaksi per permintaan (diganti di tes). Publik memakai pool; admin koneksi sendiri tanpa batas waktu."""
     from koneksi import buka_koneksi
 
-    with buka_koneksi() as conn:
+    with (buka_koneksi() if admin_ else _kolam().connection()) as conn:
         yield conn
 
 
 def _baris(cur) -> list[dict]:
     nama = [k.name for k in cur.description]
     return [dict(zip(nama, r)) for r in cur.fetchall()]
+
+
+TOKEN_MIN = 32
+
+
+def periksa_token() -> None:
+    """Dipanggil saat start. Kosong = endpoint admin tertutup; terisi tetapi pendek = backend menolak start."""
+    token = os.environ.get("SPECTRA_ADMIN_TOKEN", "")
+    if token and len(token) < TOKEN_MIN:
+        raise RuntimeError(f"SPECTRA_ADMIN_TOKEN minimal {TOKEN_MIN} karakter. Buat: python3 -c 'import secrets; print(secrets.token_urlsafe(32))' "
+                           "lalu isi di backend/.env, atau kosongkan untuk mematikan endpoint admin.")
 
 
 # --- otorisasi -----------------------------------------------------------------------
@@ -94,6 +131,13 @@ def _label(p: dict) -> dict:
             "catatan": f"Berdasarkan poligon geoportal skala 1:{skala}; per bangunan bersifat indikatif, bukan hasil survei lapangan."}
 
 
+_INTERNAL = ("peringatan", "hash_target", "versi_bahaya_id", "versi_target_id", "versi_wilayah_id", "menggantikan_proses_id")
+
+
+def _keluar(p: dict, admin_: bool) -> dict:
+    return p if admin_ else {k: v for k, v in p.items() if k not in _INTERNAL}
+
+
 def _proses(conn, pid: int, admin_: bool, *, selesai: bool = False) -> dict:
     baris = _baris(conn.execute(f"{_PROSES} WHERE p.id = %s" + ("" if admin_ else f" AND {_TAMPAK}"), (pid,)))
     if not baris:
@@ -141,7 +185,7 @@ def _wilayah_tampak(conn, vw: int | None, admin_: bool) -> tuple[bool, bool]:
 # --- baca ----------------------------------------------------------------------------
 @publik.get("/lapisan")
 def daftar_lapisan(admin_: Peran, kategori: Annotated[str | None, Query(max_length=30)] = None, sifat: Annotated[str | None, Query(max_length=30)] = None):
-    with buka() as c:
+    with buka(admin_) as c:
         lapisan = _baris(c.execute(
             "SELECT l.id, l.judul, l.abstrak, l.type_name, l.kategori, l.subkategori, l.sifat, l.berkelas, l.jenis_geometri, l.skala, l.periode_label, "
             "l.periode_mulai, l.periode_selesai, l.periode_parsial, l.status_kategori, l.status_wfs, l.pemetaan_kelas->'kode' AS kelas, "
@@ -153,20 +197,20 @@ def daftar_lapisan(admin_: Peran, kategori: Annotated[str | None, Query(max_leng
             "AND (%(a)s OR l.status_kategori = 'terverifikasi') ORDER BY l.kategori, l.periode_mulai, l.judul", {"k": kategori, "s": sifat, "a": admin_}))
     if not admin_:
         for x in lapisan:
-            del x["pemetaan_atribut"], x["versi_ditahan_id"]
+            del x["pemetaan_atribut"], x["versi_ditahan_id"], x["versi_id"]
     return {"lapisan": lapisan}
 
 
 @publik.get("/proses")
 def daftar_proses(admin_: Peran, status: Literal["antre", "berjalan", "draf", "terverifikasi", "diarsipkan", "gagal"] | None = None):
-    with buka() as c:
+    with buka(admin_) as c:
         q = f"{_PROSES} WHERE (%(s)s::text IS NULL OR p.status = %(s)s)" + ("" if admin_ else f" AND {_TAMPAK}") + " ORDER BY p.id DESC"
-        return {"proses": [{**p, **_label(p)} for p in _baris(c.execute(q, {"s": status}))]}
+        return {"proses": [_keluar({**p, **_label(p)}, admin_) for p in _baris(c.execute(q, {"s": status}))]}
 
 
 @publik.get("/proses/{pid}/ringkasan")
 def ringkasan(pid: Id, admin_: Peran, ambang: Literal["1", "10", "25", "50"] = "10"):
-    with buka() as c:
+    with buka(admin_) as c:
         p = _proses(c, pid, admin_)
         angka = hitung.ringkasan(c, pid, ambang=int(ambang))
         kel_ok, rt_ok = _wilayah_tampak(c, p["versi_wilayah_id"], admin_)
@@ -176,7 +220,7 @@ def ringkasan(pid: Id, admin_: Peran, ambang: Literal["1", "10", "25", "50"] = "
                 angka["wilayah"][tingkat] = []
     if "bersinggungan" not in angka:  # antre/gagal: status saja, tanpa angka
         return {"id": pid, "status": p["status"], "judul": p["judul"], **({"peringatan": p["peringatan"]} if admin_ else {})}
-    return {**p, **angka}
+    return {**_keluar(p, admin_), **angka}
 
 
 def _objek_sql(*, kelurahan: bool = False) -> str:
@@ -199,7 +243,7 @@ def _semua_objek(conn, p: dict, ambang: float, admin_: bool) -> list[tuple]:
 @publik.get("/proses/{pid}/objek")
 def objek(pid: Id, admin_: Peran, ambang: Ambang = 10, kelurahan: Annotated[str | None, Query(max_length=100)] = None,
           halaman: Annotated[int, Query(ge=1, le=100_000)] = 1):
-    with buka() as c:
+    with buka(admin_) as c:
         p = _proses(c, pid, admin_, selesai=True)
         q = _objek_sql(kelurahan=kelurahan is not None)
         par = {**_par_objek(c, p, ambang, admin_), "kel": kelurahan, "n": HALAMAN, "o": (halaman - 1) * HALAMAN}
@@ -211,17 +255,21 @@ def objek(pid: Id, admin_: Peran, ambang: Ambang = 10, kelurahan: Annotated[str 
 @publik.get("/proses/{pid}/warna")
 def warna(pid: Id, admin_: Peran, ambang: Ambang = 10):
     """{id: [zona, persen, [kelas]]}"""
-    with buka() as c:
+    with buka(admin_) as c:
         p = _proses(c, pid, admin_, selesai=True)
         baris = _semua_objek(c, p, ambang, admin_)
     return {"proses_id": pid, "status": p["status"], "ambang": ambang, "objek": {r[0]: [r[1], None if r[2] is None else round(r[2], 1), r[6]] for r in baris}}
+
+
+_RUMUS = re.compile(r"(^ *|; *)(?=[=+\-@\t\r])")
 
 
 def _aman(v):
     """Cegah injeksi rumus spreadsheet dari teks sumber."""
     if isinstance(v, list):
         v = ";".join(map(str, v))
-    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+    # tiap potongan setelah ';' juga diperiksa: Excel berlocale Indonesia memisah di ';'
+    return _RUMUS.sub(r"\1'", v) if isinstance(v, str) else v
 
 
 def _csv(nama: str, kolom: list[str], baris: list[tuple]) -> StreamingResponse:
@@ -243,7 +291,7 @@ def _csv(nama: str, kolom: list[str], baris: list[tuple]) -> StreamingResponse:
 
 @publik.get("/proses/{pid}/csv")
 def csv_proses(pid: Id, admin_: Peran, ambang: Ambang = 10):
-    with buka() as c:
+    with buka(admin_) as c:
         p = _proses(c, pid, admin_, selesai=True)
         isi = _semua_objek(c, p, ambang, admin_)
     kolom = ["id", "zona", "persen", "luas_tumpang_m2", "panjang_tumpang_m", "pusat_di_dalam", "kelas", "kelurahan", "kecamatan", "rt",
@@ -254,13 +302,13 @@ def csv_proses(pid: Id, admin_: Peran, ambang: Ambang = 10):
 
 @publik.get("/gabungan")
 def daftar_gabungan(admin_: Peran):
-    with buka() as c:
+    with buka(admin_) as c:
         return {"gabungan": _daftar(c, admin_)}
 
 
 @publik.get("/gabungan/{gid}/ringkasan")
 def ringkasan_gabungan(gid: Id, admin_: Peran):
-    with buka() as c:
+    with buka(admin_) as c:
         g = _gabungan(c, gid, admin_)
         if g["status"] == DIPERBARUI:
             return g
@@ -276,7 +324,7 @@ def _profil(conn, gid: int) -> list[tuple]:
 @publik.get("/gabungan/{gid}/warna")
 def warna_gabungan(gid: Id, admin_: Peran):
     """{id: jumlah periode/bahaya}"""
-    with buka() as c:
+    with buka(admin_) as c:
         g = _gabungan(c, gid, admin_)
         if g["status"] == DIPERBARUI:
             return g
@@ -285,7 +333,7 @@ def warna_gabungan(gid: Id, admin_: Peran):
 
 @publik.get("/gabungan/{gid}/csv")
 def csv_gabungan(gid: Id, admin_: Peran):
-    with buka() as c:
+    with buka(admin_) as c:
         g = _gabungan(c, gid, admin_)
         if g["status"] == DIPERBARUI:
             return g
@@ -297,7 +345,7 @@ def csv_gabungan(gid: Id, admin_: Peran):
 
 @publik.get("/bangunan/{id_bangunan}")
 def profil_bangunan(id_bangunan: Annotated[str, Path(pattern=r"^BTG-BLD-\d{6}$")], admin_: Peran, ambang: Ambang = 0):
-    with buka() as c:
+    with buka(admin_) as c:
         if not c.execute("SELECT 1 FROM core.registri_id WHERE id = %s", (id_bangunan,)).fetchone():
             raise HTTPException(404, "ID bangunan tidak dikenal.")
         dalam = f"{_PROSES} WHERE p.jenis_target = 'bangunan' AND p.luas_bahaya_m2 IS NOT NULL" + (" AND p.status <> 'diarsipkan'" if admin_ else f" AND {_TAMPAK}")
@@ -508,4 +556,4 @@ def pasang(app: FastAPI) -> None:
     app.add_exception_handler(hitung.Ditolak, jawab(422))
     app.add_exception_handler(psycopg.IntegrityError, jawab(422, "Nilai melanggar aturan basis data (mis. periode selesai sebelum mulai)."))
     app.add_exception_handler(psycopg.DataError, jawab(422, "Nilai tidak sah."))
-    app.add_exception_handler(psycopg.OperationalError, jawab(503, "Basis data analisis tidak tersedia."))
+    app.add_exception_handler(psycopg.OperationalError, jawab(503, "Basis data analisis tidak tersedia atau permintaan melewati batas waktu."))

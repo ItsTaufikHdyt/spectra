@@ -182,7 +182,7 @@ def putuskan_versi(conn, versi_id: int, terima: bool, oleh: str) -> None:
     aktif = versi_aktif(conn, baris[0])
     terakhir = conn.execute("SELECT max(id) FROM analisis.versi_lapisan WHERE lapisan_id = %s AND status = 'ditahan'", (baris[0],)).fetchone()[0]
     if terima and (versi_id != terakhir or (aktif and aktif[0] > versi_id)):
-        raise ValueError(f"Versi {versi_id} sudah usang: ada versi aktif yang lebih baru ({aktif[0]})")
+        raise ValueError(f"Versi {versi_id} sudah usang: ada versi yang lebih baru ({max(terakhir, aktif[0] if aktif else 0)})")
     conn.execute("UPDATE analisis.versi_lapisan SET status = %s, diputuskan_oleh = %s, waktu_keputusan = now() WHERE id = %s",
                  ("aktif" if terima else "ditolak", oleh, versi_id))
     if terima:

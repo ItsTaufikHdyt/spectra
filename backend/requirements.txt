@@ -8,6 +8,7 @@ fastapi==0.162.0
 uvicorn==0.54.0
 pytest==9.2.0
 httpx==0.28.1   # TestClient FastAPI
+psycopg-pool==3.3.3   # pool koneksi endpoint publik analisis
 
 # Turunan (dikunci)
 annotated-doc==0.0.5

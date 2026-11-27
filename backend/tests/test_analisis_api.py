@@ -12,14 +12,14 @@ from test_analisis_tahap3 import BAHAYA, db, jalankan, kotak, lapisan, titik, ve
 from app.analisis import admin, ambil, antrean, api, gabungan, hitung, kaitan, katalog
 from app.main import app
 
-TOKEN = "token-uji-rahasia"
+TOKEN = "token-uji-rahasia-minimal-32-karakter"
 ADMIN = {"Authorization": f"Bearer {TOKEN}"}
 
 
 @pytest.fixture
 def klien(db, monkeypatch):  # noqa: F811
     @contextmanager
-    def buka():
+    def buka(admin_=True):
         with db.transaction():
             yield db
 
@@ -463,3 +463,181 @@ def test_l5_verifikasi_lapisan_bahaya_harus_lengkap(db, ubah, pesan):  # noqa: F
     with pytest.raises(ValueError, match=pesan):
         admin.verifikasi_kategori(db, h, "a")
     assert db.execute("SELECT status_kategori FROM analisis.lapisan WHERE id = %s", (h,)).fetchone()[0] == "usulan"
+
+
+# --- perbaikan review Tahap 4: keamanan dan ketahanan -----------------------------------
+def test_l1_rumus_di_tengah_sel_dinetralkan():
+    assert api._aman(["2019", "=HYPERLINK(1)"]) == "2019;'=HYPERLINK(1)"
+    assert api._aman("a; +1;@x") == "a; '+1;'@x" and api._aman("Bontang - Utara") == "Bontang - Utara"
+
+
+def test_l2_field_internal_tidak_dikirim_ke_publik(klien, db):  # noqa: F811
+    _, _, a, _, _ = dua_proses_terverifikasi(db)
+    internal = {"peringatan", "hash_target", "versi_bahaya_id", "versi_target_id", "versi_wilayah_id", "menggantikan_proses_id"}
+    for isi in (klien.get(f"/api/analisis/proses/{a}/ringkasan").json(), klien.get("/api/analisis/proses").json()["proses"][0]):
+        assert not internal & isi.keys() and {"versi_hash", "waktu_ambil", "versi_metode", "toleransi_m"} <= isi.keys()
+    assert "versi_id" not in klien.get("/api/analisis/lapisan").json()["lapisan"][0]
+    assert internal <= klien.get(f"/api/analisis/proses/{a}/ringkasan", headers=ADMIN).json().keys()
+
+
+def test_l8_keputusan_versi_usang_tanpa_versi_aktif(db):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA)
+    db.execute("UPDATE analisis.versi_lapisan SET status = 'ditahan' WHERE lapisan_id = %s", (h,))
+    pertama = db.execute("SELECT max(id) FROM analisis.versi_lapisan WHERE lapisan_id = %s", (h,)).fetchone()[0]
+    versi(db, h, BAHAYA)
+    db.execute("UPDATE analisis.versi_lapisan SET status = 'ditahan' WHERE lapisan_id = %s", (h,))
+    with pytest.raises(ValueError, match="usang"):
+        ambil.putuskan_versi(db, pertama, True, "a")
+
+
+@pytest.mark.parametrize("token, boleh", [("", True), ("x" * 31, False), ("x" * 32, True)])
+def test_l9_token_pendek_menolak_start(monkeypatch, token, boleh):
+    monkeypatch.setenv("SPECTRA_ADMIN_TOKEN", token)
+    monkeypatch.setenv("ANALISIS_PEKERJA", "false")
+    if boleh:
+        with TestClient(app):
+            pass
+    else:
+        with pytest.raises(RuntimeError, match="32 karakter") as galat, TestClient(app):
+            pass
+        assert token not in str(galat.value)
+
+
+def test_m3_endpoint_publik_memakai_pool_dengan_statement_timeout(monkeypatch):
+    import psycopg
+
+    monkeypatch.setattr(api, "BATAS_QUERY", "200ms")
+    api.tutup_pool()
+    try:
+        with api.buka(False) as c:
+            assert c.execute("SELECT current_setting('statement_timeout')").fetchone()[0] == "200ms"
+        with pytest.raises(psycopg.errors.QueryCanceled), api.buka(False) as c:
+            c.execute("SELECT pg_sleep(2)")
+        stat = api._pool.get_stats()
+        assert (stat["pool_min"], stat["pool_max"]) == (0, 8) and stat["connections_num"] == 1  # satu koneksi dipakai ulang
+        with api.buka(True) as c:
+            assert c.execute("SELECT current_setting('statement_timeout')").fetchone()[0] == "0"
+    except psycopg.OperationalError as err:
+        if isinstance(err, psycopg.errors.QueryCanceled):
+            raise
+        pytest.skip(f"PostGIS dev tidak tersedia: {type(err).__name__}")
+    finally:
+        api.tutup_pool()
+
+
+def test_m3_setiap_baca_publik_lewat_pool(klien, db, monkeypatch):  # noqa: F811
+    dipakai = []
+
+    @contextmanager
+    def buka(admin_=True):
+        dipakai.append(admin_)
+        with db.transaction():
+            yield db
+
+    monkeypatch.setattr(api, "buka", buka)
+    for url in ("/lapisan", "/proses", "/gabungan", "/proses/999999/ringkasan", "/proses/999999/objek", "/proses/999999/warna", "/proses/999999/csv",
+                "/gabungan/999999/ringkasan", "/gabungan/999999/warna", "/gabungan/999999/csv", "/bangunan/BTG-BLD-999999"):
+        dipakai.clear()
+        klien.get("/api/analisis" + url)
+        assert dipakai == [False], url
+
+
+def _antrean_nyata(jenis):
+    from koneksi import buka_koneksi
+
+    try:
+        cek = buka_koneksi(autocommit=True)
+    except Exception as err:  # noqa: BLE001
+        pytest.skip(f"PostGIS dev tidak tersedia: {type(err).__name__}")
+    cek.execute("DELETE FROM analisis.antrean WHERE jenis_tugas = %s", (jenis,))
+    antrean.tambah(cek, jenis, {})
+    return cek
+
+
+def test_m4_hentikan_saat_tugas_baru_diklaim():
+    """Penghentian di antara klaim (sudah commit) dan pencatatan tugas aktif tidak boleh terlewat."""
+    from koneksi import buka_koneksi
+
+    cek = _antrean_nyata("uji_klaim")
+    stop, lanjut, penghenti = threading.Event(), threading.Event(), []
+
+    class Sela:
+        def __init__(self, c):
+            self.c = c
+
+        def __getattr__(self, nama):
+            return getattr(self.c, nama)
+
+        def commit(self):
+            self.c.commit()
+            if not penghenti:
+                penghenti.append(threading.Thread(target=antrean.hentikan, args=(stop,)))
+                penghenti[0].start()
+                penghenti[0].join(1)  # tanpa kunci: hentikan sudah selesai tanpa melihat tugas
+
+    def pekerja():
+        with buka_koneksi() as c:
+            antrean.satu(Sela(c), {"uji_klaim": lambda _c, _p: lanjut.wait(10)}, stop=stop)
+
+    utas = threading.Thread(target=pekerja)
+    utas.start()
+    try:
+        threading.Event().wait(2)
+        penghenti[0].join(5)
+        assert cek.execute("SELECT status, percobaan FROM analisis.antrean WHERE jenis_tugas = 'uji_klaim'").fetchone() == ("antre", 0)
+    finally:
+        lanjut.set()
+        utas.join(10)
+        cek.execute("DELETE FROM analisis.antrean WHERE jenis_tugas = 'uji_klaim'")
+        cek.close()
+        antrean._dilepas = None
+
+
+def test_m4_tidak_mengklaim_setelah_diminta_berhenti(db):  # noqa: F811
+    db.execute("DELETE FROM analisis.antrean")
+    antrean.tambah(db, "uji", {})
+    stop = threading.Event()
+    stop.set()
+    assert antrean.satu(db, {"uji": lambda c, p: None}, simpan=False, stop=stop) is False
+    assert db.execute("SELECT status, percobaan FROM analisis.antrean").fetchone() == ("antre", 0)
+
+
+def test_m4_sigterm_kedua_tidak_memotong_pengembalian(monkeypatch):
+    import signal
+
+    terpasang = {}
+    monkeypatch.setattr(antrean.signal, "signal", lambda n, f: terpasang.__setitem__(n, f))
+    with pytest.raises(KeyboardInterrupt):
+        antrean._berhenti_cli()
+    assert terpasang[signal.SIGTERM] == signal.SIG_IGN
+
+
+def test_m4_hentikan_saat_tidak_ada_query_berjalan():
+    """cancel() tidak berpengaruh saat tugas sibuk di Python (mis. unduh WFS): tugas tetap dikembalikan; gagal sesudahnya tidak dicatat."""
+    from koneksi import buka_koneksi
+
+    cek = _antrean_nyata("uji_sibuk")
+    mulai, lanjut, stop = threading.Event(), threading.Event(), threading.Event()
+
+    def sibuk(c, p):
+        mulai.set()
+        lanjut.wait(10)
+        raise TimeoutError("terputus saat mati")
+
+    def pekerja():
+        with buka_koneksi() as c:
+            antrean.satu(c, {"uji_sibuk": sibuk}, stop=stop)
+
+    utas = threading.Thread(target=pekerja)
+    utas.start()
+    try:
+        assert mulai.wait(10)
+        antrean.hentikan(stop)
+        lanjut.set()
+        utas.join(10)
+        assert cek.execute("SELECT status, percobaan FROM analisis.antrean WHERE jenis_tugas = 'uji_sibuk'").fetchone() == ("antre", 0)
+    finally:
+        lanjut.set()
+        cek.execute("DELETE FROM analisis.antrean WHERE jenis_tugas = 'uji_sibuk'")
+        cek.close()
+        antrean._dilepas = None
