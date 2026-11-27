@@ -12,7 +12,7 @@ Terakhir diperbarui: 2026-11-27.
 - [x] **Tahap 1** — skema `analisis` (migrasi 0006), sinkron katalog, nama wilayah, aturan bahaya (disetujui)
 - [x] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean (selesai di dev dan disetujui 2026-11-27)
 - [ ] **Tahap 3** — perhitungan dan pengaman (selesai di dev 2026-11-27, sudah direview: `data-pipeline/reports/review_tahap2_3.md`)
-- [ ] **Tahap 4** — API
+- [x] **Tahap 4** — API (selesai di dev, direview dan diperbaiki: `data-pipeline/reports/review_tahap4.md`)
 - [ ] **Tahap 5** — frontend
 - [ ] **Tahap 6** — verifikasi, kinerja, dokumen → **BERHENTI & LAPOR**
 
@@ -239,7 +239,27 @@ CSW `https://geoportal.bontangkota.go.id/catalogue/csw`, WFS `https://geoportal.
 - **Angka banjir belum boleh dipakai di laporan** sampai dibandingkan dengan data BPBD (poligon kemungkinan kawasan
   terdampak, bukan batas genangan). Label tetap "area genangan tercatat".
 
-**Publik** (hanya terverifikasi, cache server):
+### Catatan pelaksanaan Tahap 4
+
+- `backend/app/analisis/api.py`; migrasi 0012 (`analisis.ringkasan`, `proses.versi_wilayah_id`, `proses.luas_bahaya_m2`); `versi_metode` 3.
+- Publik = proses terverifikasi DAN lapisannya masih terverifikasi; selain itu 404. Token admin juga membuka draf pada endpoint baca.
+- Gabungan terverifikasi yang salah satu prosesnya tidak lagi tampak: publik menerima `{"id", "status": "sedang diperbarui"}` tanpa angka (200).
+- Perubahan pengaturan lapisan yang memengaruhi angka/label (PATCH, `admin kelas` dengan label lain, judul/type name/geometri dari sinkron) mengarsipkan proses dan gabungannya. Ganti `type_name`: versi lama menjadi `usang`.
+- Memverifikasi proses mengarsipkan proses terverifikasi lain atas lapisan dan target yang sama; draf atas versi/data bangunan lama ditolak.
+- Verifikasi lapisan bahaya mensyaratkan kelengkapan (poligon, terbit, skala, sifat, periode untuk kejadian, pemetaan kelas bila berkelas).
+- Nama wilayah ke publik hanya bila lapisan batasnya masih terverifikasi.
+- "awal <tahun>" dianggap sampai akhir tahun **hanya untuk cek tumpang tindih**; tanggal itu tidak disimpan dan tidak ditampilkan.
+- `SPECTRA_ADMIN_TOKEN` terisi tetapi < 32 karakter: backend menolak start. Baca publik lewat pool (maks. 8, `statement_timeout` 10 s).
+- Tambahan di luar daftar: `POST /versi/{id}/keputusan`, `POST /gabungan/{id}/verifikasi|arsipkan`, `GET /proses`, `GET /gabungan` (+CSV per proses/gabungan).
+- **Tanpa cache server**: ringkasan dibaca dari tabel (±10 ms), hasil yang ditarik langsung hilang dari publik.
+- PATCH lapisan apa pun membatalkan verifikasi kecuali `verifikasi: true` di permintaan yang sama.
+- Rincian wilayah hanya ada bila `versi_wilayah` sudah tersusun saat proses dihitung; bila batas diverifikasi sesudahnya, jalankan ulang proses.
+- Penghentian normal (SIGTERM/SIGINT) mengembalikan tugas tanpa menghitung percobaan; crash dideteksi lewat advisory lock saat pekerja mulai.
+- **Belum dikerjakan:** `/bangunan/{id}` belum memuat fasilitas terkait; peringatan proses hanya terlihat admin.
+- **Blocker deployment:** `/api/layers*` dan `/api/sources/inspect` tanpa autentikasi (lihat atas STATUS.md).
+- **Terukur** (dev, 3 kali, di-rollback; median): proses Banjir 2024 1,8 s; Longsor 66,1 s; Karhutla 93,0 s; ringkasan 9–16 ms; warna ≤0,47 s; CSV ≤0,6 s.
+
+**Publik** (hanya terverifikasi; tanpa cache server):
 
 - `GET /api/analisis/lapisan?kategori=&sifat=`
 - `GET /api/analisis/proses?status=terverifikasi`
@@ -269,6 +289,13 @@ kandidat setara; garis melintas sebagian; bahaya = titik (422); kategori usulan 
 publik tidak melihat draf.
 
 ## Tahap 5 — Frontend
+
+**Dibawa dari review Tahap 4:**
+
+- (L3) aksi admin berat (verifikasi/arsip saat proses sedang dihitung) memakai 202 + polling.
+- (L6) `POST /gabungan` perlu mengembalikan ID tugas/gabungan agar bisa dilacak.
+- Tangani status `sedang diperbarui` pada gabungan.
+- Rate limit dipasang di Nginx saat deployment (bukan di backend).
 
 - **Panel "Analisis"** (token tema dan gaya redesign v2):
   - pilih bahaya: hanya lapisan bahaya terverifikasi, dikelompokkan (Banjir kejadian per periode, Rawan Banjir, Rawan
