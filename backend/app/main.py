@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -23,6 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import geoportal
+from .analisis import antrean
 from .statistik import router as statistik_router
 from .terkini import router as terkini_router
 from .geoportal import GeoportalError, explain
@@ -40,7 +42,16 @@ if _ENV.is_file():
             _k, _v = _baris.split("=", 1)
             os.environ.setdefault(_k.strip(), _v.strip().strip("\"'"))
 
-app = FastAPI(title="spectra backend", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+@asynccontextmanager
+async def _siklus(_app):
+    """Pekerja antrean analisis; ANALISIS_PEKERJA=false mematikannya."""
+    stop = antrean.mulai_pekerja() if os.environ.get("ANALISIS_PEKERJA", "true").lower() == "true" else None
+    yield
+    if stop:
+        stop.set()
+
+
+app = FastAPI(title="spectra backend", lifespan=_siklus, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.include_router(terkini_router)
 app.include_router(statistik_router)
 registry = Registry(USER_LAYERS)

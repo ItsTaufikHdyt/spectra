@@ -1,0 +1,164 @@
+"""
+Antrean tugas berat di analisis.antrean: satu per satu, satu pekerja (dijaga advisory lock), tahan restart.
+
+  cd backend
+  .venv/bin/python -m app.analisis.antrean semua        # antrekan sinkron + cek semua lapisan, lalu proses
+  .venv/bin/python -m app.analisis.antrean inventaris   # antrekan Karhutla + Longsor untuk 02.00 WITA
+  .venv/bin/python -m app.analisis.antrean jalan        # proses yang sudah jatuh tempo, lalu keluar
+  .venv/bin/python -m app.analisis.antrean terima|tolak <versi_id> <nama admin>   # versi yang ditahan
+  .venv/bin/python -m app.analisis.antrean kosong <lapisan_id>                    # terima lapisan yang memang dikosongkan
+
+Backend menjalankan pekerja yang sama di thread latar. Tugas tanpa penanganan (mis. 'hitung', Tahap 3) dibiarkan antre.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+import threading
+from datetime import datetime, timedelta, timezone
+
+from ..statistik import DP  # menambahkan data-pipeline/db ke sys.path
+
+log = logging.getLogger("analisis")
+WITA = timezone(timedelta(hours=8))
+KUNCI = 7_241_008  # nomor advisory lock pekerja
+JEDA_KOSONG_S = 10
+
+
+def pukul_dua_wita(kini: datetime | None = None) -> datetime:
+    kini = (kini or datetime.now(timezone.utc)).astimezone(WITA)
+    t = kini.replace(hour=2, minute=0, second=0, microsecond=0)
+    return t if t > kini else t + timedelta(days=1)
+
+
+def tambah(conn, jenis: str, parameter: dict, *, setelah: datetime | None = None) -> None:
+    """Tambah tugas, kecuali tugas yang sama persis masih antre."""
+    p = json.dumps(parameter)
+    conn.execute("INSERT INTO analisis.antrean (jenis_tugas, parameter, jalankan_setelah) SELECT %s, %s::jsonb, %s "
+                 "WHERE NOT EXISTS (SELECT 1 FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = %s AND parameter = %s::jsonb)",
+                 (jenis, p, setelah, jenis, p))
+
+
+def pulihkan(conn) -> None:
+    """Dipanggil pemegang kunci saat mulai: 'berjalan' berarti terputus, kembalikan ke antre."""
+    conn.execute("UPDATE analisis.antrean SET status = 'antre', mulai = NULL WHERE status = 'berjalan'")
+
+
+def _cek_semua(conn, p):
+    for (lid,) in conn.execute("SELECT id FROM analisis.lapisan WHERE status_wfs = 'terbit' AND tersedia_di_katalog ORDER BY id").fetchall():
+        # Karhutla dan Longsor sangat berat di geoportal: hanya di luar jam kerja.
+        berat = conn.execute("SELECT subkategori IN ('karhutla', 'longsor') FROM analisis.lapisan WHERE id = %s", (lid,)).fetchone()[0]
+        tambah(conn, "cek", {"lapisan_id": lid}, setelah=pukul_dua_wita() if berat else None)
+
+
+def penanganan() -> dict:
+    from . import ambil, kaitan, katalog
+
+    return {
+        "sinkron": lambda c, p: katalog.sinkron(c),
+        "cek_semua": _cek_semua,
+        "cek": lambda c, p: ambil.cek(c, p["lapisan_id"], paksa=p.get("paksa", False), terima_kosong=p.get("kosong", False)),
+        "wilayah": lambda c, p: kaitan.susun_wilayah(c),
+        "kaitan": lambda c, p: kaitan.kaitkan_fasilitas(c, p["versi_id"]),
+    }
+
+
+def satu(conn, tugas: dict, *, simpan: bool = True) -> bool:
+    """Kerjakan satu tugas jatuh tempo. False bila tidak ada. simpan=False (tes): tanpa commit."""
+    commit = conn.commit if simpan else lambda: None
+    baris = conn.execute(
+        "UPDATE analisis.antrean SET status = 'berjalan', mulai = now(), galat = NULL WHERE id = ("
+        "SELECT id FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = ANY(%s) AND (jalankan_setelah IS NULL OR jalankan_setelah <= now()) "
+        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter", (list(tugas),)).fetchone()
+    if baris is None:
+        commit()
+        return False
+    commit()
+    tid, jenis, parameter = baris
+    try:
+        with conn.transaction():  # hasil tugas dan status 'selesai' tersimpan bersama, atau tidak sama sekali
+            tugas[jenis](conn, parameter)
+            conn.execute("UPDATE analisis.antrean SET status = 'selesai', selesai = clock_timestamp() WHERE id = %s", (tid,))
+    except Exception as err:  # noqa: BLE001 — dicatat di antrean; pekerja tetap jalan
+        log.warning("tugas %s (%s) gagal: %s", tid, jenis, err)
+        conn.execute("UPDATE analisis.antrean SET status = 'gagal', selesai = clock_timestamp(), galat = %s WHERE id = %s", (str(err)[:2000], tid))
+    commit()
+    return True
+
+
+def _jalankan(stop: threading.Event, *, sampai_kosong: bool) -> None:
+    from koneksi import buka_koneksi
+
+    with buka_koneksi() as conn:
+        if not conn.execute("SELECT pg_try_advisory_lock(%s)", (KUNCI,)).fetchone()[0]:
+            log.info("pekerja antrean lain sedang aktif")
+            return
+        pulihkan(conn)
+        conn.commit()
+        tugas = penanganan()
+        while not stop.is_set():
+            if os.environ.get("ANALISIS_CEK_OTOMATIS", "false").lower() == "true":
+                tambah(conn, "sinkron", {"otomatis": True}, setelah=pukul_dua_wita())
+                tambah(conn, "cek_semua", {"otomatis": True}, setelah=pukul_dua_wita())
+                conn.commit()
+            if not satu(conn, tugas):
+                if sampai_kosong:
+                    return
+                stop.wait(JEDA_KOSONG_S)
+
+
+def mulai_pekerja() -> threading.Event:
+    """Thread latar untuk backend; kembalikan event untuk menghentikannya. DB mati -> coba lagi, backend tetap hidup."""
+    stop = threading.Event()
+
+    def putar():
+        while not stop.is_set():
+            try:
+                _jalankan(stop, sampai_kosong=False)
+            except Exception as err:  # noqa: BLE001
+                log.warning("pekerja antrean: %s", type(err).__name__)
+            stop.wait(60)
+
+    threading.Thread(target=putar, daemon=True, name="antrean-analisis").start()
+    return stop
+
+
+def main(argv: list[str]) -> int:
+    from koneksi import buka_koneksi
+
+    perintah = argv[0] if argv else "jalan"
+    if perintah in ("terima", "tolak") and len(argv) == 3:
+        from .ambil import putuskan_versi
+
+        with buka_koneksi() as conn:
+            putuskan_versi(conn, int(argv[1]), perintah == "terima", argv[2])
+        return 0
+    if perintah == "kosong" and len(argv) == 2:
+        with buka_koneksi() as conn:
+            tambah(conn, "cek", {"lapisan_id": int(argv[1]), "kosong": True})
+        perintah = "jalan"
+    if perintah not in ("semua", "inventaris", "jalan"):
+        print(__doc__)
+        return 2
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if perintah != "jalan":
+        with buka_koneksi() as conn:
+            if perintah == "semua":
+                tambah(conn, "sinkron", {})
+                tambah(conn, "cek_semua", {})
+            else:
+                for (lid,) in conn.execute("SELECT id FROM analisis.lapisan WHERE subkategori IN ('karhutla', 'longsor') ORDER BY id").fetchall():
+                    tambah(conn, "cek", {"lapisan_id": lid, "paksa": True}, setelah=pukul_dua_wita())
+    if perintah != "inventaris":
+        _jalankan(threading.Event(), sampai_kosong=True)
+    with buka_koneksi() as conn:
+        for r in conn.execute("SELECT status, jenis_tugas, count(*), min(jalankan_setelah) FROM analisis.antrean GROUP BY 1, 2 ORDER BY 1, 2").fetchall():
+            print(*r)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
