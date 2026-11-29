@@ -162,6 +162,60 @@ async function pilihBangunan(page) {
     await p.context().close();
   }
 
+  // ---- render saat diam dan pemuatan tile ----
+  // POSE_PEMICU: pose tempat peta diam pernah terus dirender (getter camera.heading Cesium menggeser vektor `up` ~1e-15).
+  // Jangan diubah: pose inilah yang mereproduksi bug-nya.
+  const POSE_PEMICU = { lon: 117.48304455433119, lat: 0.16637815248991217, R: 700, pitch: -35 };
+  const POSE_TILE = [POSE_PEMICU, { lon: 117.4808, lat: 0.1627, R: 400, pitch: -25 }, { lon: 117.4808, lat: 0.1627, R: 1500, pitch: -50 }];
+  const keKamera = async (p, v) => {
+    await p.evaluate((v) => { const { viewer } = window.__spectra; const C = viewer.camera.position.constructor; const pt = (v.pitch * Math.PI) / 180;
+      viewer.camera.setView({ destination: C.fromDegrees(v.lon, v.lat - (v.R * Math.cos(-pt)) / 111320, v.R * Math.sin(-pt)), orientation: { heading: 0, pitch: pt, roll: 0 } }); viewer.scene.requestRender(); }, v);
+    await sleep(12000); // tanpa requestRender tambahan: render paksa akan menutupi tile yang tidak pernah diminta
+  };
+  // tanpaPerbaikan: modul penstabil kamera diganti kosong (hanya berlaku di dev server), untuk baseline Cesium apa adanya.
+  const bukaTile = async (tanpaPerbaikan) => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } });
+    await ctx.route('**/api/**', (r) => r.fulfill({ status: 500, contentType: 'text/plain', body: 'x' }));
+    if (tanpaPerbaikan) await ctx.route('**/src/composables/stabilkanKamera.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: 'export const stabilkanKamera = () => () => {};' }));
+    const page = await ctx.newPage(); page.err = []; page.on('pageerror', (e) => page.err.push(String(e)));
+    await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
+    await sleep(4000);
+    return page;
+  };
+  const tile = async (p) => {
+    const hasil = [];
+    for (const v of POSE_TILE) { await keKamera(p, v); hasil.push(await p.evaluate(() => { const s = window.__spectra.tileset.statistics; return { terpilih: s.selected, siap: s.numberOfTilesWithContentReady, tertunda: s.numberOfPendingRequests }; })); }
+    return hasil;
+  };
+  {
+    const dasar = await bukaTile(true);
+    const tanpa = await tile(dasar);
+    await dasar.context().close();
+    const p = await bukaTile(false);
+    const dengan = await tile(p);
+    cek('tile termuat di 3 pose sama dengan baseline tanpa perbaikan', JSON.stringify(dengan) === JSON.stringify(tanpa), `tanpa ${JSON.stringify(tanpa)} | dengan ${JSON.stringify(dengan)}`);
+    await keKamera(p, POSE_PEMICU);
+    const diam = () => p.evaluate(() => ({ frame: window.__spectraPerf().frames, sejak: window.__spectra.viewer.camera.timeSinceMoved }));
+    const a = await diam(); await sleep(5000); const b = await diam();
+    cek('diam di pose pemicu: 0 frame dalam 5 detik', b.frame === a.frame, `${b.frame - a.frame} frame`);
+    cek('timeSinceMoved bertambah saat diam (perhitungan gerak kamera Cesium tetap jalan)', b.sejak > a.sejak + 3, `${a.sejak.toFixed(2)} -> ${b.sejak.toFixed(2)}`);
+    // kompas tetap mengikuti kamera
+    const sudut = () => p.evaluate(() => document.querySelector('[aria-label*="utara" i] svg, [title*="utara" i] svg')?.getAttribute('style') ?? '');
+    const sebelum = await sudut();
+    await p.evaluate(() => { window.__spectra.viewer.camera.lookRight(1); window.__spectra.viewer.scene.requestRender(); }); await sleep(2000);
+    cek('kompas mengikuti putaran kamera', sebelum !== (await sudut()), `${sebelum} -> ${await sudut()}`);
+    // putaran sangat pelan (di atas derau pembulatan) tidak boleh ditahan penstabil
+    const arah = () => p.evaluate(() => window.__spectra.viewer.camera.heading);
+    const h0 = await arah();
+    await p.evaluate(() => new Promise((res) => { const { viewer } = window.__spectra; let n = 0; const f = () => { viewer.camera.lookRight(1e-7); viewer.scene.requestRender(); if (++n < 60) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); }));
+    await sleep(1000);
+    const geser = Math.abs((await arah()) - h0);
+    cek('putaran pelan 60 x 1e-7 rad tetap terjadi', geser > 5e-6, `${geser}`);
+    cek('tanpa galat halaman (render/tile)', !p.err.length, p.err.join('|'));
+    await p.context().close();
+  }
+
   await browser.close();
   const gagal = hasil.filter((x) => !x).length;
   console.log(`\n${hasil.length - gagal}/${hasil.length} lulus`);
