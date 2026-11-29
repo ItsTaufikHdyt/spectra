@@ -74,7 +74,7 @@ class DbPalsu:
     def execute(self, sql, params=()):
         self.sql.append((sql, list(params)))
         baris = self.ada.get(params[0]) if sql.startswith("SELECT") else None
-        return type("C", (), {"fetchone": lambda s: baris, "rowcount": 1})()
+        return type("C", (), {"fetchone": lambda s: baris, "fetchall": lambda s: [], "rowcount": 1})()
 
 
 def test_sinkron_status_wfs_baru_dan_berubah():

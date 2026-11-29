@@ -43,7 +43,7 @@ TULIS = [("post", "/katalog/sinkron", None), ("post", "/lapisan/1/cek-pembaruan"
          ("post", "/versi/1/keputusan", {"oleh": "x", "terima": True}), ("post", "/proses", {"oleh": "x", "bahaya": 1}), ("get", "/proses/1/banding/2", None),
          ("post", "/proses/1/verifikasi", {"oleh": "x"}), ("post", "/proses/1/arsipkan", None),
          ("post", "/gabungan", {"jenis": "multi_bahaya", "proses_ids": [1, 2]}), ("post", "/gabungan/1/verifikasi", {"oleh": "x"}),
-         ("post", "/gabungan/1/arsipkan", None), ("get", "/antrean", None)]
+         ("post", "/gabungan/1/arsipkan", None), ("get", "/antrean", None), ("get", "/antrean/1", None), ("get", "/lapisan/1/pratinjau", None)]
 
 
 def test_semua_rute_admin_diuji():
@@ -89,7 +89,9 @@ def test_publik_tidak_melihat_draf(klien, db):  # noqa: F811
     assert r.status_code == 200 and "Admin Uji" not in r.text and r.json()["label"] == "Bangunan di area genangan tercatat (periode 2023)"
     assert pid in publik("/proses", "proses")
     db.execute("UPDATE analisis.lapisan SET status_kategori = 'usulan' WHERE id = %s", (h,))
-    assert klien.get(f"/api/analisis/proses/{pid}/ringkasan").status_code == 404 and pid not in publik("/proses", "proses")
+    assert klien.get(f"/api/analisis/proses/{pid}/ringkasan").json().keys() == {"id", "status", "judul"}  # pernah publik: status saja, tanpa angka
+    assert [x.keys() for x in klien.get("/api/analisis/proses").json()["proses"] if x["id"] == pid] == [{"id", "status", "judul"}]
+    assert klien.get(f"/api/analisis/proses/{pid}/warna").status_code == 404
 
 
 @pytest.mark.parametrize("keadaan", ["antre", "berjalan", "gagal"])
@@ -177,10 +179,10 @@ def test_alur_proses_gabungan_dan_bangunan(klien, db):  # noqa: F811
     assert post(f"/gabungan/{gid}/verifikasi", {"oleh": "a"}).status_code == 200
     assert klien.get(f"/api/analisis/gabungan/{gid}/warna").json()["objek"][bid] == 2
     r = klien.get(f"/api/analisis/gabungan/{gid}/ringkasan").json()
-    assert r["per_jumlah"]["2"] >= 1 and r["matriks"]
+    assert r["rentang"]["minimal"][-1]["nilai"] >= 1 and r["rentang"]["kombinasi"]
     assert bid in klien.get(f"/api/analisis/gabungan/{gid}/csv").text
     assert post(f"/proses/{ids[0]}/arsipkan").status_code == 200  # ditarik: gabungannya ikut hilang
-    assert klien.get(f"/api/analisis/gabungan/{gid}/warna").status_code == 404
+    assert klien.get(f"/api/analisis/gabungan/{gid}/warna").json()["status"] == "sedang diperbarui"
     assert klien.get(f"/api/analisis/proses/{ids[0]}/warna").status_code == 404
     assert post(f"/gabungan/{gid}/arsipkan").status_code == 422  # sudah diarsipkan
 
@@ -364,7 +366,8 @@ def test_h1_ubah_lapisan_mengarsipkan_hasil_lama(klien, db, ubah):  # noqa: F811
     r = klien.patch(f"/api/analisis/lapisan/{h}", json={"oleh": "a", "verifikasi": True, **ubah}, headers=ADMIN)
     assert r.status_code == 200, r.text
     assert (status(db, "proses", a), status(db, "gabungan", g), status(db, "proses", b)) == ("diarsipkan", "diarsipkan", "terverifikasi")
-    assert klien.get(f"/api/analisis/proses/{a}/ringkasan").status_code == 404
+    assert klien.get(f"/api/analisis/proses/{a}/ringkasan").json().keys() == {"id", "status", "judul"}
+    assert klien.get(f"/api/analisis/proses/{a}/warna").status_code == 404
 
 
 def test_h1_verifikasi_tanpa_perubahan_tidak_mengarsipkan(klien, db):  # noqa: F811
@@ -431,9 +434,9 @@ def test_m2_gabungan_dengan_proses_tidak_terverifikasi_sedang_diperbarui(klien, 
     admin.verifikasi_proses(db, jalankan(db, h), "a")  # a diarsipkan karena diganti
     for x in ("ringkasan", "warna", "csv"):
         r = klien.get(f"/api/analisis/gabungan/{g}/{x}")
-        assert r.status_code == 200 and r.json() == {"id": g, "status": "sedang diperbarui"}, (x, r.text[:200])
+        assert r.status_code == 200 and r.json() == {"id": g, "status": "sedang diperbarui", "jenis": "deret_kejadian"}, (x, r.text[:200])
     daftar = [x for x in klien.get("/api/analisis/gabungan").json()["gabungan"] if x["id"] == g]
-    assert daftar == [{"id": g, "status": "sedang diperbarui"}]
+    assert daftar == [{"id": g, "status": "sedang diperbarui", "jenis": "deret_kejadian"}]
     assert "objek" in klien.get(f"/api/analisis/gabungan/{g}/warna", headers=ADMIN).json()
 
 
