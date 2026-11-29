@@ -11,13 +11,14 @@ Terakhir diperbarui: 2026-11-27.
 - [x] **Tahap 0** — inventaris rinci (2026-11-26, disetujui)
 - [x] **Tahap 1** — skema `analisis` (migrasi 0006), sinkron katalog, nama wilayah, aturan bahaya (disetujui)
 - [x] **Tahap 2** — katalog, ambil, bersihkan, versi, antrean (selesai di dev dan disetujui 2026-11-27)
-- [ ] **Tahap 3** — perhitungan dan pengaman (selesai di dev 2026-11-27, sudah direview: `data-pipeline/reports/review_tahap2_3.md`)
+- [x] **Tahap 3** — perhitungan dan pengaman (selesai di dev 2026-11-27, sudah direview: `data-pipeline/reports/review_tahap2_3.md`)
 - [x] **Tahap 4** — API (selesai di dev, direview dan diperbaiki: `data-pipeline/reports/review_tahap4.md`)
-- [ ] **Tahap 5** — frontend
-- [ ] **Tahap 6** — verifikasi, kinerja, dokumen → **BERHENTI & LAPOR**
+- [x] **Tahap 5** — frontend (selesai di dev 2026-11-27, direview dua kali: `data-pipeline/reports/review_tahap5.md`)
+- [ ] **Tahap 5b** — fitur admin yang masih lewat CLI
+- [x] **Tahap 6** — verifikasi, kinerja, dokumen (2026-11-29: `data-pipeline/reports/analisis_tahap6.md`)
 
-**Cara kerja:** branch `feat/analisis-spasial` (dari `main`). Jangan commit/push tanpa persetujuan pemilik. Kerjakan
-bertahap; titik berhenti berikutnya adalah akhir Tahap 6.
+**Cara kerja:** branch `feat/analisis-spasial` (dari `main`). Commit lokal boleh (keputusan pemilik 2026-11-29);
+**jangan push** tanpa persetujuan. Berikutnya: Tahap 5b dan butir "perlu keputusan pemilik" di bawah.
 
 ## Aturan tetap
 
@@ -321,6 +322,22 @@ publik tidak melihat draf.
   antrean, banding versi (+fitur/−fitur, bangunan masuk/keluar, per kelurahan, di peta), verifikasi/arsipkan.
 - Cesium hanya di chunk `/peta` (AGENTS.md §4).
 
+### Catatan pelaksanaan Tahap 5
+
+- Migrasi 0013 (`lapisan.catatan_publik`; PATCH kolom ini tidak membatalkan verifikasi). R3 dan R5 (review Tahap 4) ditutup.
+- Hasil yang pernah terverifikasi lalu ditarik (proses dan gabungan): publik menerima `status: "sedang diperbarui"` tanpa angka, plus `pengganti` bila sudah ada hasil terverifikasi pengganti (frontend langsung menampilkannya). `warna`/`objek`/`csv` proses tetap 404. Menggantikan perilaku 404 Tahap 4.
+- **Penarikan berlaku seketika** (tidak pernah diantrekan; baris terkunci → 503). `arsipkan_lapisan` menarik semua baris bebas seketika; hanya proses yang sedang dihitung (belum publik) diarsipkan lewat antrean, didahulukan. Verifikasi yang terkunci → 202 + tugas `admin`. L6: `POST /gabungan` mengembalikan `tugas_id`.
+- **Ambang tidak menyaring** `objek`/`warna`/`csv`: semua objek dikirim dengan `di_atas_ambang`. Peta mewarnai semua yang bersinggungan; di bawah ambang berwarna sendiri.
+- Rentang wajib untuk jumlah bangunan (utama, per wilayah, gabungan; gabungan memakai tiga hitungan). Angka lain memakai catatan kaki.
+- Fasilitas titik dengan |jarak ke tepi| ≤ toleransi ditandai "di tepi, tidak pasti".
+- Pewarnaan: `setAnalisisStyle` di `tilesetStyle.js` (evaluator kustom + `Map`); chip dan legenda memuat judul, status, ambang; status diperiksa ulang tiap 30 s.
+- Diam = 0 frame: `composables/stabilkanKamera.js` (API publik saja; bug sejak redesign v2, bukan dari panel analisis). Tambalan metode privat Cesium yang sempat dicoba **dibuang** (merusak pemuatan tile).
+- Kartu bangunan dimuat ulang tiap 30 s dan saat jendela terlihat. Satu wilayah pengumuman pembaca layar.
+
+## Tahap 5b — fitur admin yang masih lewat CLI
+
+Belum ada di UI: arti kode kelas (`app.analisis.admin kelas`), keputusan versi `ditahan` (`app.analisis.antrean terima|tolak`; API ada), ubah periode/skala (`PATCH /lapisan/{id}`; API ada).
+
 ## Tahap 6 — Verifikasi, kinerja, dokumen → BERHENTI & LAPOR
 
 - **Ketepatan:** Banjir 2024 × bangunan untuk 3 kelurahan dicocokkan dengan query PostGIS manual yang ditulis terpisah
@@ -338,3 +355,15 @@ publik tidak melihat draf.
 - **Laporan akhir:** angka Banjir 2019–2026 (deret kejadian) dan multi-bahaya (sebagai DRAF), tangkapan layar kedua
   tema, hasil kinerja, daftar berkas berubah, usulan commit (migrasi, backend, frontend, tes, dokumen terpisah).
   **Tunggu persetujuan.**
+
+### Catatan pelaksanaan Tahap 6
+
+- Ketepatan Banjir 2024 selisih 0 (per ID, query terpisah). QGIS tidak dipakai.
+- Semua target kinerja terpenuhi; angka di `data-pipeline/reports/analisis_tahap6.md` (**semua DRAF**, dari salinan DB).
+
+### Perlu keputusan pemilik
+
+- Tetapkan ADR-008; ambang bawaan antarmuka (kini 10%).
+- Verifikasi lapisan di `spectra_dev` (belum satu pun), arti kelas Karhutla/Longsor/Rawan Banjir.
+- Bandingkan angka banjir dengan data BPBD sebelum dipakai di laporan.
+- Autentikasi sungguhan (penghalang deployment) dan rate limit di Nginx.

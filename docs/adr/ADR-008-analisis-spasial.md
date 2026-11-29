@@ -1,11 +1,11 @@
 # ADR-008: Analisis spasial bangunan terdampak
 
-- **Status:** Diusulkan (draf)
+- **Status:** Diusulkan (isi final setelah Tahap 6, 2026-11-29; menunggu penetapan pemilik)
 - **Tanggal:** 2026-11-27
 - **Terkait:** ADR-001, ADR-003, ADR-006; `docs/rencana/analisis-spasial.md`; migrasi `0006_analisis.sql`
 
-> Yang sudah ada: skema `analisis`, sinkron katalog, ambil dan versi, perhitungan, dan API (di dev). Antarmuka
-> **direncanakan**.
+> Sudah ada di dev: skema `analisis`, sinkron katalog, ambil dan versi, perhitungan, API, dan antarmuka (tab
+> "Analisis"). Verifikasi akhir: `data-pipeline/reports/analisis_tahap6.md`.
 
 ## Konteks
 Lapisan bahaya geoportal akan ditumpangsusunkan dengan 51.873 bangunan. Poligon berskala 1:25.000 sampai 1:5.000,
@@ -28,6 +28,17 @@ metadatanya lemah, dan dapat berubah sewaktu-waktu. Angka per bangunan mudah dib
    indeks risiko.
 7. **Label karhutla.** "Rawan Kebakaran Hutan dan Lahan" adalah karhutla, tidak pernah dilabeli kebakaran bangunan.
 8. **Hasil terpisah dari data bangunan** (ADR-006): `core.bangunan` dan tile tidak diubah.
+9. **Ambang tidak menyembunyikan.** Semua objek yang bersinggungan tetap dikirim dan diwarnai; yang di bawah ambang
+   berwarna dan berlabel sendiri. Warna asli hanya untuk yang tidak bersinggungan.
+10. **Rentang wajib untuk jumlah bangunan** (utama, per wilayah, gabungan; gabungan: terendah–tertinggi dari tiga
+    hitungan). Angka lain dihitung dari poligon asli dan diberi catatan.
+11. **Penarikan seketika.** Pengarsipan tidak pernah diantrekan (kecuali baris yang sedang dihitung dan belum publik,
+    didahulukan). Halaman yang terbuka memeriksa ulang tiap 30 s; pengganti terverifikasi langsung ditampilkan.
+12. **Keterangan mengikuti hasil.** Setiap hasil (layar dan CSV) memuat sumber, periode pendataan, skala, metode,
+    waktu, status, label indikatif, dan `catatan_publik` (mengubah catatan tidak membatalkan verifikasi).
+13. **Fasilitas titik** dalam toleransi dari tepi geometri lebur per kelas, dan tidak jauh di dalam kelas mana pun,
+    ditandai "di tepi, tidak pasti".
+14. **Peta** diwarnai di sisi klien lewat lookup `Map` per ID (tanpa daftar ID dalam ekspresi gaya).
 
 Toleransi = 0,0005 × skala. Penyusutan (−toleransi) dihitung dari gabungan fitur per kelas, bukan per fitur, agar tepi
 bersama antar-poligon tidak dianggap tepi bahaya; hasil tetap tertaut ke fitur asal.
@@ -45,7 +56,7 @@ periode banjir. Ukuran per objek disimpan saat proses (`hasil_objek`); gabungan 
 - Arti `kode_bnjr` 1/2/3 pada Rawan Banjir.
 - Autentikasi: token admin dari env hanya sementara. `/api/layers*` dan `/api/sources/inspect` belum berautentikasi
   (penghalang deployment).
-- Ambang bawaan untuk angka utama publik (pilihan 1/10/25/50%; contoh API memakai 10%).
+- Ambang bawaan: antarmuka memakai 10% (angka utama "bersinggungan" tidak bergantung ambang); perlu ditetapkan pemilik.
 - Pembakuan ejaan wilayah terhadap daftar kode wilayah Kemendagri.
 - Arti kelas `indkhl` (Karhutla) dan `indls` (Longsor).
 - Cek pembaruan otomatis (disiapkan, nonaktif).
