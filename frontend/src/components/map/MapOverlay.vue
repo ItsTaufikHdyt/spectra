@@ -40,6 +40,10 @@
       </button>
     </div>
 
+    <ChipPewarnaan class="absolute left-3 right-16 top-16" />
+    <!-- Satu-satunya wilayah yang mengumumkan pemberitahuan analisis (chip tampil di dua tempat). -->
+    <p role="status" class="sr-only">{{ analisisStore.pemberitahuan }}</p>
+
     <!-- Skala dan koordinat -->
     <div class="absolute left-3 bottom-10 flex flex-col items-start gap-1.5">
       <div v-if="scaleBar" class="px-2 py-1 rounded-lg bg-bontang-panel/90 text-caption text-bontang-text tabular-nums" role="img" :aria-label="`Skala ${scaleBar.label}`">
@@ -59,6 +63,8 @@
 </template>
 
 <script setup>
+import ChipPewarnaan from '@/components/analisis/ChipPewarnaan.vue';
+import { useAnalisisStore } from '@/stores/analisisStore';
 import { computed } from 'vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { use3DTiles } from '@/composables/use3DTiles';
@@ -71,6 +77,7 @@ const VIEW_MODES = [
 const { zoomIn, zoomOut, resetNorth, setViewMode } = useMapControls();
 const { tilesetRef, zoomToKota } = use3DTiles();
 const mode = computed(() => (pitchDeg.value < -80 ? 'atas' : '3d'));
+const analisisStore = useAnalisisStore();
 </script>
 
 <style scoped>

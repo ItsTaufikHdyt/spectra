@@ -4,6 +4,7 @@ import { getMapColors } from '@/utils/mapColors';
 import { useThemeStore } from '@/stores/themeStore';
 import { useSimulationStore } from '@/stores/simulationStore';
 import { getSimulation } from '@/simulations';
+import { useAnalisisStore } from '@/stores/analisisStore';
 import { useRemoteLayerStore } from '@/stores/remoteLayerStore';
 
 /**
@@ -81,7 +82,15 @@ export function useLegend() {
     return items.length ? [{ id: 'geoportal', title: 'Data geoportal', type: 'categorical', items }] : [];
   });
 
-  const sections = computed(() => [...simulationSections.value, ...remoteSections.value, ...layerSections.value]);
+  // Pewarnaan analisis yang aktif; item tanpa warna = bangunan apa adanya.
+  const analisisStore = useAnalisisStore();
+  const analisisSections = computed(() => {
+    const l = analisisStore.legenda;
+    const p = analisisStore.pewarnaan;
+    return l ? [{ id: 'analisis', title: `${p.judul}${p.status ? ` · ${p.status}` : ''} · ambang ${p.ambang}% — ${l.judul}`, type: 'categorical', items: l.item.map((i) => ({ label: i.label, color: i.color ?? colors.value.building, shape: 'fill' })) }] : [];
+  });
+
+  const sections = computed(() => [...analisisSections.value, ...simulationSections.value, ...remoteSections.value, ...layerSections.value]);
 
   return { sections };
 }

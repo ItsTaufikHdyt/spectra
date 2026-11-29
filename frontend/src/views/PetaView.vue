@@ -40,6 +40,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { use3DTiles } from '@/composables/use3DTiles';
+import { useAnalisisPeta } from '@/composables/useAnalisisPeta';
 import AppHeader from '@/components/layout/AppHeader.vue';
 import AppRail from '@/components/layout/AppRail.vue';
 import CesiumCanvas from '@/components/map/CesiumCanvas.vue';
@@ -55,6 +56,7 @@ const leftOpen = ref(isWide.value);
 // Panel kanan tidak terbuka sendiri: hanya saat objek dipilih atau lewat rail.
 const rightOpen = ref(false);
 const objectStore = useObjectStore();
+useAnalisisPeta();
 
 // Tautan dari homepage: /peta?kelurahan=<slug> (kamera terbang ke kelurahan) dan /peta?panel=lapisan (panel lapisan terbuka).
 const route = useRoute();
