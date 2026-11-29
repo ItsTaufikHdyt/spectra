@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import date
 
 from .hitung import Ditolak
@@ -63,3 +64,24 @@ def matriks(conn, gabungan_id: int) -> dict[tuple, int]:
                          "JOIN analisis.gabungan g ON g.id = p.gabungan_id, jsonb_array_elements(p.rincian) e WHERE g.id = %s GROUP BY 1) s GROUP BY 1",
                          (gabungan_id,)).fetchall()
     return {tuple(k): n for k, n in baris}
+
+
+def rentang(conn, jenis: str, ambang: float, kunci: dict[int, str]) -> dict:
+    """Jumlah bangunan pada tiga skenario ketidakpastian posisi: hanya inti, utama (poligon asli), inti+tepi+sekitar.
+    kunci = {proses_id: periode atau bahaya}. Tiap angka: nilai utama beserta bawah/atas lintas skenario."""
+    skenario: list[dict[str, set]] = [{}, {}, {}]  # inti, utama, lebar: {id_bangunan: {kunci}}
+    for pid, bid, zona, lolos in conn.execute("SELECT proses_id, id_target, zona_keyakinan, COALESCE(persen >= %s::float8 - 1e-9, false) "
+                                              "FROM analisis.hasil_objek WHERE proses_id = ANY(%s)", (ambang, list(kunci))).fetchall():
+        sekitar = zona == "sekitar"
+        for s, masuk in zip(skenario, (zona == "inti" and lolos, not sekitar and lolos, sekitar or lolos)):
+            if masuk:
+                s.setdefault(bid, set()).add(kunci[pid])
+
+    def angka(hitungan: list[int]) -> dict:
+        return {"nilai": hitungan[1], "bawah": min(hitungan), "atas": max(hitungan)}
+
+    batas = [m for m in ((1, 2, 4) if jenis == "deret_kejadian" else (1, 2, 3)) if m <= len(kunci)]
+    kombinasi = sorted({tuple(sorted(k)) for s in skenario[1:] for k in s.values()})
+    per = [Counter(tuple(sorted(k)) for k in s.values()) for s in skenario]
+    return {"minimal": [{"minimal": m, **angka([sum(len(k) >= m for k in s.values()) for s in skenario])} for m in batas],
+            "kombinasi": [{"kombinasi": list(k), **angka([p[k] for p in per])} for k in kombinasi]}

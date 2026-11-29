@@ -59,12 +59,13 @@ def pukul_dua_wita(kini: datetime | None = None) -> datetime:
     return t if t > kini else t + timedelta(days=1)
 
 
-def tambah(conn, jenis: str, parameter: dict, *, setelah: datetime | None = None) -> None:
-    """Tambah tugas, kecuali tugas yang sama persis masih antre."""
+def tambah(conn, jenis: str, parameter: dict, *, setelah: datetime | None = None) -> int:
+    """Tambah tugas, kecuali tugas yang sama persis masih antre. Kembalikan ID tugasnya."""
     p = json.dumps(parameter)
-    conn.execute("INSERT INTO analisis.antrean (jenis_tugas, parameter, jalankan_setelah) SELECT %s, %s::jsonb, %s "
-                 "WHERE NOT EXISTS (SELECT 1 FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = %s AND parameter = %s::jsonb)",
-                 (jenis, p, setelah, jenis, p))
+    sama = "SELECT id FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = %s AND parameter = %s::jsonb"
+    baris = conn.execute(f"INSERT INTO analisis.antrean (jenis_tugas, parameter, jalankan_setelah) SELECT %s, %s::jsonb, %s WHERE NOT EXISTS ({sama}) RETURNING id",
+                         (jenis, p, setelah, jenis, p)).fetchone()
+    return (baris or conn.execute(sama, (jenis, p)).fetchone())[0]
 
 
 def pulihkan(conn) -> None:
@@ -112,7 +113,7 @@ def _cek_semua(conn, p):
 
 
 def penanganan() -> dict:
-    from . import ambil, gabungan, hitung, kaitan, katalog
+    from . import admin, ambil, gabungan, hitung, kaitan, katalog
 
     return {
         "sinkron": lambda c, p: katalog.sinkron(c),
@@ -122,6 +123,7 @@ def penanganan() -> dict:
         "kaitan": lambda c, p: kaitan.kaitkan_fasilitas(c, p["versi_id"]),
         "hitung": lambda c, p: hitung.tugas(c, p["proses_id"]),
         "gabungan": lambda c, p: gabungan.buat(c, p["jenis"], p["proses_ids"], p["ambang"]),
+        "admin": lambda c, p: admin.jalankan_aksi(c, p["aksi"], p["id"], p.get("oleh")),
     }
 
 
@@ -135,7 +137,7 @@ def satu(conn, tugas: dict, *, simpan: bool = True, stop: threading.Event | None
         baris = conn.execute(
         "UPDATE analisis.antrean SET status = 'berjalan', mulai = now(), galat = NULL, percobaan = percobaan + 1 WHERE id = ("
         "SELECT id FROM analisis.antrean WHERE status = 'antre' AND jenis_tugas = ANY(%s) AND (jalankan_setelah IS NULL OR jalankan_setelah <= now()) "
-        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter, percobaan", (list(tugas),)).fetchone()
+        "ORDER BY (jenis_tugas = 'admin') DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, jenis_tugas, parameter, percobaan", (list(tugas),)).fetchone()
         commit()
         if baris is None:
             return False

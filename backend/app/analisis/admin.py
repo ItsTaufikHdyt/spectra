@@ -38,12 +38,24 @@ def petakan_kelas(conn, lapisan_id: int, kode: dict[str, str], sumber: str, oleh
         arsipkan_lapisan(conn, lapisan_id)
 
 
+def _bebas(conn, ids: list[int]) -> list[int]:
+    """Baris proses yang tidak sedang dikunci pekerja perhitungan."""
+    return [r[0] for r in conn.execute("SELECT id FROM analisis.proses WHERE id = ANY(%s) FOR UPDATE SKIP LOCKED", (ids,)).fetchall()]
+
+
 def arsipkan_lapisan(conn, lapisan_id: int) -> None:
     """Pengaturan lapisan berubah: semua proses yang memakainya (dan gabungannya) tidak boleh tampil lagi."""
     pakai = ("SELECT p.id FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id IN (p.versi_bahaya_id, p.versi_target_id) "
              "WHERE v.lapisan_id = %s")
-    conn.execute(f"WITH g AS (UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE proses_ids && ARRAY({pakai})) "
-                 f"UPDATE analisis.proses SET status = 'diarsipkan' WHERE status <> 'diarsipkan' AND id IN ({pakai})", (lapisan_id, lapisan_id))
+    conn.execute(f"UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE proses_ids && ARRAY({pakai})", (lapisan_id,))
+    ids = [r[0] for r in conn.execute(f"SELECT id FROM analisis.proses WHERE status <> 'diarsipkan' AND id IN ({pakai})", (lapisan_id,)).fetchall()]
+    if not ids:
+        return
+    # Penarikan berlaku seketika. Hanya baris yang sedang dihitung (belum pernah publik) yang diarsipkan lewat antrean, didahulukan.
+    bebas = _bebas(conn, ids)
+    conn.execute("UPDATE analisis.proses SET status = 'diarsipkan' WHERE id = ANY(%s)", (bebas,))
+    for i in set(ids) - set(bebas):
+        antrean.tambah(conn, "admin", {"aksi": "arsipkan_proses", "id": i, "oleh": None})
 
 
 def verifikasi_kategori(conn, lapisan_id: int, oleh: str) -> None:
@@ -80,7 +92,10 @@ def verifikasi_proses(conn, proses_id: int, oleh: str) -> None:
         raise Ditolak(f"Hanya proses berstatus draf yang dapat diverifikasi (status sekarang: {status}).")
     if p[7:] != ("terverifikasi", "terverifikasi"):
         raise Ditolak("Kategori lapisan bahaya atau target tidak lagi terverifikasi.")
-    if versi_aktif(conn, lapisan_bahaya)[0] != vb or (vt and versi_aktif(conn, lapisan_target)[0] != vt):
+    aktif_bahaya, aktif_target = versi_aktif(conn, lapisan_bahaya), vt and versi_aktif(conn, lapisan_target)
+    if aktif_bahaya is None or (vt and aktif_target is None):
+        raise Ditolak("Lapisan bahaya atau target tidak punya versi aktif; ambil ulang sumbernya lalu jalankan ulang prosesnya.")
+    if aktif_bahaya[0] != vb or (vt and aktif_target[0] != vt):
         raise Ditolak("Draf usang: sumber sudah punya versi yang lebih baru. Jalankan ulang prosesnya.")
     if jenis_target == "bangunan" and hash_bangunan(conn) != hash_target:
         raise Ditolak("Draf usang: data bangunan sudah berubah. Jalankan ulang prosesnya.")
@@ -119,6 +134,12 @@ def verifikasi_gabungan(conn, gabungan_id: int, oleh: str) -> None:
 def arsipkan_gabungan(conn, gabungan_id: int) -> None:
     if not conn.execute("UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE id = %s AND status <> 'diarsipkan'", (gabungan_id,)).rowcount:
         raise Ditolak(f"Gabungan {gabungan_id} tidak ada atau sudah diarsipkan.")
+
+
+def jalankan_aksi(conn, aksi: str, id_: int, oleh: str | None = None) -> None:
+    """Keputusan admin atas proses/gabungan; dipakai langsung oleh API atau oleh antrean saat barisnya sedang terkunci."""
+    {"verifikasi_proses": lambda: verifikasi_proses(conn, id_, oleh), "arsipkan_proses": lambda: arsipkan_proses(conn, id_),
+     "verifikasi_gabungan": lambda: verifikasi_gabungan(conn, id_, oleh), "arsipkan_gabungan": lambda: arsipkan_gabungan(conn, id_)}[aksi]()
 
 
 def _periksa_lengkap(lapisan: dict) -> None:
