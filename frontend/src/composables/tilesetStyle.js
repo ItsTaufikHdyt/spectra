@@ -14,7 +14,7 @@ import { warnaAnalisis } from '@/utils/analisis';
  *  - sorotan   : satu fitur terpilih, `feature.color` per fitur (murah; tanpa menyusun ulang gaya seluruh tileset)
  * Objek Cesium disimpan di variabel biasa (BUKAN ref/reactive).
  */
-let tileset = null;
+const tilesets = new Set(); // satu tileset per kelurahan yang dinyalakan
 let theme = 'gelap';
 let simulation = null; // { conditions: [[ekspresi, warna], ...] } | null
 let highlighted = null; // Cesium3DTileFeature | null
@@ -23,7 +23,6 @@ let removePostRender = null;
 const scratch = new Cesium.Color();
 const HIGHLIGHT_COLOR = Cesium.Color.fromCssColorString(HIGHLIGHT_HEX).withAlpha(0.85);
 
-const tilesetAlive = () => !!tileset && !tileset.isDestroyed();
 const viewerAlive = () => !!viewer.value && !viewer.value.isDestroyed();
 
 const paintHighlight = () => {
@@ -37,7 +36,7 @@ const paintHighlight = () => {
 
 /** Warna fitur menurut gaya yang berlaku (putih = tanpa perubahan bila tidak ada gaya). */
 const styledColor = (feature) => {
-  const color = tileset?.style?.color;
+  const color = feature?.tileset?.style?.color;
   return color ? color.evaluateColor(feature, scratch) : Cesium.Color.WHITE;
 };
 
@@ -68,27 +67,41 @@ const analisisStyle = ({ peta, sorot }) => {
   return style;
 };
 
-const apply = () => {
-  if (!tilesetAlive()) return;
+const styleBaru = () => {
   const spec = analisis ? null : buildStyleSpec({ theme, simulation });
-  tileset.style = analisis ? analisisStyle(analisis) : spec ? new Cesium.Cesium3DTileStyle(spec) : undefined;
+  return analisis ? analisisStyle(analisis) : spec ? new Cesium.Cesium3DTileStyle(spec) : undefined;
+};
+
+const apply = () => {
+  const alive = [...tilesets].filter((t) => !t.isDestroyed());
+  if (!alive.length) return;
+  const style = styleBaru(); // satu gaya dipakai bersama semua tileset
+  for (const t of alive) t.style = style;
   repaintHighlightAfterRestyle();
   requestRender();
 };
 
-/** Hubungkan tileset (dipanggil use3DTiles setelah tileset ditambahkan ke scene). */
+/** Hubungkan tileset kelurahan (dipanggil use3DTiles setelah ditambahkan ke scene); langsung diberi gaya yang berlaku. */
 export const attachTileset = (ts, initialTheme = theme) => {
-  tileset = ts;
   theme = initialTheme;
-  apply();
+  tilesets.add(ts);
+  ts.style = styleBaru();
+  requestRender();
 };
 
-/** Lepas referensi (dipanggil sebelum tileset di-destroy). Idempoten. */
-export const detachTileset = () => {
-  removePostRender?.();
-  removePostRender = null;
-  highlighted = null;
-  tileset = null;
+/** Lepas satu tileset (atau semuanya bila tanpa argumen) sebelum di-destroy. Idempoten. */
+export const detachTileset = (ts) => {
+  if (ts) {
+    tilesets.delete(ts);
+    if (highlighted?.tileset === ts) highlighted = null;
+  } else {
+    tilesets.clear();
+    highlighted = null;
+  }
+  if (!highlighted) {
+    removePostRender?.();
+    removePostRender = null;
+  }
 };
 
 export const setTheme = (next) => {

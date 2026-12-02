@@ -20,7 +20,7 @@ const GELAP = Object.freeze({
 });
 
 const TERANG = Object.freeze({
-  building: '#7C8E9C', // = warna gaya tileset tema terang (tilesetStyleSpec.js); render berkisar lebih gelap/terang menurut pencahayaan
+  building: '#D9DEE2', // material glb apa adanya, sama dengan tema gelap
   overview: '#4F6B7D',
   selection: HIGHLIGHT_HEX,
   kelurahan: '#0D1820',

@@ -50,7 +50,7 @@ const containerEl = ref(null); // elemen DOM biasa, bukan objek Cesium
 
 const { initViewer, destroyViewer } = useCesium();
 const { initBasemaps, releaseLayers } = useLayers();
-const { load3DTiles, unload3DTiles, setupTilePicking, zoomToBontangKuala, flyToKelurahan, kelurahanList } = use3DTiles();
+const { muatDaftar, unload3DTiles, setupTilePicking, zoomToBontangKuala, bukaKelurahan, kelurahanList, tilesetPertama } = use3DTiles();
 const simulationStore = useSimulationStore();
 const { startVectorLayers, releaseVectorLayers } = useVectorLayers();
 const { startRemoteLayers, releaseRemoteLayers } = useRemoteLayers();
@@ -105,16 +105,17 @@ const start = async () => {
   // Layer geoportal tersimpan (backend /api); backend mati -> pesan di panel, peta tetap jalan.
   startRemoteLayers();
 
-  // Kegagalan tileset tidak fatal: load3DTiles mengembalikan null dan mengisi loadError.
-  const tileset = await load3DTiles();
+  // Hanya daftar kelurahan yang dibaca; bangunan 3D baru dimuat saat dinyalakan di panel Aset 3D (atau ?kelurahan=).
+  // Kegagalan tidak fatal: muatDaftar mengembalikan [] dan mengisi loadError.
+  const daftar = await muatDaftar();
   if (disposed) return;
 
-  startRenderQuality(tileset); // SSE tileset ikut Mode tampilan
+  startRenderQuality(); // SSE tileset ikut Mode tampilan
   setupTilePicking();
-  setupPerfDebug(tileset); // no-op tanpa ?debug=perf
-  // Awal: fokus ke Bontang Kuala (instan, tanpa animasi terbang).
-  if (tileset) {
-    if (props.kelurahanAwal && kelurahanList.value.some((k) => k.slug === props.kelurahanAwal)) flyToKelurahan(props.kelurahanAwal);
+  setupPerfDebug(tilesetPertama); // no-op tanpa ?debug=perf
+  // Awal: fokus ke Bontang Kuala (instan, tanpa animasi terbang); ?kelurahan= menyalakan kelurahan itu saja.
+  if (daftar.length) {
+    if (props.kelurahanAwal && kelurahanList.value.some((k) => k.slug === props.kelurahanAwal)) bukaKelurahan(props.kelurahanAwal);
     else zoomToBontangKuala({ duration: 0 });
   }
   status.value = 'ready';

@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3">
-    <!-- Tab: info peta/objek, Analisis, Kondisi Terkini. Memilih bangunan selalu membuka tab info. -->
-    <div role="tablist" aria-label="Isi panel kanan" class="grid grid-cols-3 gap-1 p-1 rounded-xl border border-bontang-line bg-bontang-panel" @keydown="geser">
+    <!-- Isi: info peta/objek, Analisis, Kondisi Terkini, dipilih lewat rail. Tab hanya untuk < 768 px (rail disembunyikan). -->
+    <div role="tablist" aria-label="Isi panel kanan" class="grid grid-cols-3 gap-1 p-1 rounded-xl border border-bontang-line bg-bontang-panel md:hidden" @keydown="geser">
       <button
         v-for="t in TAB"
         :id="`tab-${t.id}`"
@@ -54,7 +54,7 @@ const TAB = [
   { id: 'analisis', label: 'Analisis' },
   { id: 'kondisi', label: 'Kondisi terkini' }
 ];
-const tab = ref('info');
+const tab = defineModel('tab', { type: String, required: true });
 const tabEls = ref([]);
 const analisisDibuka = ref(false);
 watch(tab, (t) => { if (t === 'analisis') analisisDibuka.value = true; });

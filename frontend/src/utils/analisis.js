@@ -2,6 +2,10 @@
 import { formatNumber } from './format.js';
 
 export const AMBANG = ['1', '10', '25', '50'];
+/** Deret banjir dan multi-bahaya disembunyikan dulu (keputusan pemilik 2026-11-29): fokus satu bahaya. */
+export const GABUNGAN_AKTIF = false;
+/** Bagian "Lanjutan" panel admin (form manual, daftar proses, banding, pemetaan) disembunyikan (keputusan pemilik 2026-11-29). */
+export const LANJUTAN_AKTIF = false;
 export const SEDANG_DIPERBARUI = 'sedang diperbarui';
 
 /** Warna peta DAN legenda (satu sumber). Cesium mengalikannya dengan material bangunan, jadi di peta sedikit lebih gelap. */
@@ -144,6 +148,50 @@ export function pesanPerubahan(nama, status, masihTampil) {
 /** Bagian hasil yang bila berubah mengharuskan muat ulang pada pemeriksaan berkala. */
 export const tandaHasil = (r) =>
   JSON.stringify([r.status, r.utuh, r.catatan_publik, r.sumber_diperbarui, r.sumber?.map((s) => [s.catatan_publik, s.sumber_diperbarui])]);
+
+/** Satu baris per lapisan bahaya untuk daftar admin "Hitung → Lihat → Terbitkan" (target bangunan saja). */
+export function barisLapisan(lapisan, proses) {
+  return lapisan.filter((l) => l.kategori === 'bahaya').map((l) => {
+    const milik = proses.filter((p) => p.lapisan_id === l.id && p.jenis_target === 'bangunan');
+    const cari = (...status) => milik.find((p) => status.includes(p.status)) ?? null;
+    const [draf, terbit, jalan] = [cari('draf'), cari('terverifikasi'), cari('antre', 'berjalan')];
+    // diarsipkan setelah pernah terbit = "ditarik"; hanya yang ditarik admin sendiri yang bisa diterbitkan lagi
+    const arsip = draf || terbit || jalan ? [] : milik.filter((p) => p.status === 'diarsipkan' && p.waktu_verifikasi);
+    const lagi = arsip.find((p) => p.ditarik_manual) ?? null;
+    const halangan = !l.versi_id ? 'belum diambil' : l.berkelas && !l.kelas ? 'perlu arti kelas' : null;
+    const status = halangan ?? (jalan ? 'sedang dihitung' : draf ? 'draf' : terbit ? 'terbit' : cari('gagal') ? 'gagal dihitung' : arsip.length ? 'ditarik' : 'belum dihitung');
+    // hasil untuk target lain (fasilitas, jalan) ditampilkan di bawah baris bahayanya
+    const lain = proses.filter((p) => p.lapisan_id === l.id && p.jenis_target === 'lapisan'
+      && (p.status !== 'diarsipkan' || (p.ditarik_manual && p.waktu_verifikasi)));
+    return { lapisan: l, status, draf, terbit, lain, lagi: halangan ? null : lagi, bisaHitung: !halangan && !jalan && !draf };
+  });
+}
+
+const NAMA_TUGAS = {
+  hitung: 'Menghitung', cek: 'Cek pembaruan', sinkron: 'Sinkron katalog', cek_semua: 'Cek semua lapisan', wilayah: 'Menyusun wilayah',
+  gabungan: 'Menyusun gabungan', admin: 'Keputusan admin', kaitan: 'Mengaitkan fasilitas'
+};
+const STATUS_TUGAS = { antre: 'menunggu', berjalan: 'sedang dikerjakan', selesai: 'selesai', gagal: 'gagal' };
+
+/** Satu baris antrean: { nama, status, aktif }. Tugas yang dijadwalkan nanti tidak dihitung aktif. */
+export function tugasTeks(t, proses = [], lapisan = []) {
+  const p = t.parameter ?? {};
+  const objek = proses.find((x) => x.id === p.proses_id)?.lapisan ?? lapisan.find((x) => x.id === p.lapisan_id)?.judul;
+  const terjadwal = t.status === 'antre' && !!t.jalankan_setelah && new Date(t.jalankan_setelah) > new Date();
+  return {
+    nama: [NAMA_TUGAS[t.jenis_tugas] ?? t.jenis_tugas, objek].filter(Boolean).join(' '),
+    status: terjadwal ? 'terjadwal' : (STATUS_TUGAS[t.status] ?? t.status),
+    aktif: !terjadwal && (t.status === 'antre' || t.status === 'berjalan')
+  };
+}
+
+/** Pesan setelah "Ambil/Perbarui data", dari keadaan lapisan sebelum dan sesudahnya. */
+export function pesanAmbil(sebelum, sesudah) {
+  if (sesudah.gagal_id !== sebelum.gagal_id) return 'Pengambilan gagal (data dari geoportal tidak lengkap atau kosong). Data lama tetap dipakai.';
+  if (sesudah.versi_ditahan_id !== sebelum.versi_ditahan_id) return 'Data baru ditahan karena jumlah fiturnya turun drastis. Data lama tetap dipakai.';
+  if (sesudah.versi_id === sebelum.versi_id) return 'Tidak ada perubahan data.';
+  return sebelum.versi_id ? 'Data baru diambil. Hasil yang sudah terbit dihitung ulang sebagai draf.' : 'Data diambil. Sekarang bisa dihitung.';
+}
 
 export const periodeTeks = (label, parsial) => (!label ? null : parsial && !label.includes('parsial') ? `${label} (parsial)` : label);
 

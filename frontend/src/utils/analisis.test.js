@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WARNA, angkaRentang, judulGabungan, judulBanding, keterangan, kelompokBahaya, legenda, namaBahaya, pesanPerubahan, statusPilihan, petaWarnaGabungan, petaWarnaProses, posisiAmbang, warnaAnalisis
+  WARNA, angkaRentang, barisLapisan, pesanAmbil, tugasTeks, judulGabungan, judulBanding, keterangan, kelompokBahaya, legenda, namaBahaya, pesanPerubahan, statusPilihan, petaWarnaGabungan, petaWarnaProses, posisiAmbang, warnaAnalisis
 } from './analisis.js';
 
 test('angka selalu bersama rentangnya, format id-ID', () => {
@@ -133,4 +133,58 @@ test('label status pilihan menandai gabungan usang bagi admin', () => {
 
 test('judul banding menyebut nama lapisan', () => {
   assert.equal(judulBanding({ lapisan: 'Banjir 2024', dibandingkan_dengan: 1, proses_id: 2 }), 'Banding versi Banjir 2024: proses #1 → #2');
+});
+
+test('daftar admin: satu status per lapisan bahaya (Hitung, Lihat, Terbitkan)', () => {
+  const l = (id, tambah = {}) => ({ id, kategori: 'bahaya', judul: `L${id}`, versi_id: 1, status_wfs: 'terbit', berkelas: false, kelas: null, ...tambah });
+  const p = (id, lapisan_id, status, jenis_target = 'bangunan') => ({ id, lapisan_id, status, jenis_target });
+  const hasil = barisLapisan(
+    [l(1), l(2), l(3), l(4), l(5), l(6, { berkelas: true }), l(7, { versi_id: null }), { id: 8, kategori: 'wilayah' }],
+    [p(10, 2, 'antre'), p(11, 3, 'draf'), p(12, 3, 'terverifikasi'), p(13, 4, 'terverifikasi'), p(14, 5, 'gagal'), p(15, 1, 'draf', 'lapisan'), p(16, 1, 'diarsipkan')]
+  );
+  assert.deepEqual(hasil.map((b) => [b.lapisan.id, b.status, b.draf?.id ?? null, b.terbit?.id ?? null, b.bisaHitung]), [
+    [1, 'belum dihitung', null, null, true],
+    [2, 'sedang dihitung', null, null, false],
+    [3, 'draf', 11, 12, false],
+    [4, 'terbit', null, 13, true],
+    [5, 'gagal dihitung', null, null, true],
+    [6, 'perlu arti kelas', null, null, false],
+    [7, 'belum diambil', null, null, false]
+  ]);
+});
+
+test('setelah ditarik: label "ditarik"; Terbitkan lagi hanya untuk yang ditarik sendiri', () => {
+  const l = { id: 1, kategori: 'bahaya', versi_id: 1, berkelas: false };
+  const p = (id, tambah) => ({ id, lapisan_id: 1, jenis_target: 'bangunan', status: 'diarsipkan', waktu_verifikasi: '2026-11-29', ditarik_manual: false, ...tambah });
+  const baris = (...proses) => { const [b] = barisLapisan([l], proses); return [b.status, b.lagi?.id ?? null]; };
+  assert.deepEqual(baris(p(1, { ditarik_manual: true })), ['ditarik', 1]);
+  assert.deepEqual(baris(p(1)), ['ditarik', null]); // pengaturan berubah atau digantikan
+  assert.deepEqual(baris(p(1, { waktu_verifikasi: null, ditarik_manual: true })), ['belum dihitung', null]); // draf dibuang
+  assert.deepEqual(baris(p(1, { ditarik_manual: true }), p(2, { status: 'draf' })), ['draf', null]);
+});
+
+test('antrean ditulis dengan bahasa yang bisa dipantau', () => {
+  const proses = [{ id: 7, lapisan: 'Banjir 2024' }];
+  const lapisan = [{ id: 3, judul: 'Batas Kelurahan' }];
+  assert.deepEqual(tugasTeks({ jenis_tugas: 'hitung', parameter: { proses_id: 7 }, status: 'berjalan' }, proses, lapisan), { nama: 'Menghitung Banjir 2024', status: 'sedang dikerjakan', aktif: true });
+  assert.deepEqual(tugasTeks({ jenis_tugas: 'cek', parameter: { lapisan_id: 3 }, status: 'antre' }, proses, lapisan), { nama: 'Cek pembaruan Batas Kelurahan', status: 'menunggu', aktif: true });
+  assert.equal(tugasTeks({ jenis_tugas: 'cek', parameter: {}, status: 'antre', jalankan_setelah: '2999-01-01T00:00:00Z' }).status, 'terjadwal');
+  assert.equal(tugasTeks({ jenis_tugas: 'baru', parameter: {}, status: 'gagal' }).nama, 'baru');
+});
+
+test('hasil fasilitas ikut tampil di bawah lapisan bahayanya', () => {
+  const l = { id: 1, kategori: 'bahaya', versi_id: 1 };
+  const p = (id, status, tambah) => ({ id, lapisan_id: 1, jenis_target: 'lapisan', status, ...tambah });
+  const [b] = barisLapisan([l], [p(1, 'draf'), p(2, 'terverifikasi'), p(3, 'diarsipkan'), p(4, 'diarsipkan', { ditarik_manual: true, waktu_verifikasi: 'x' })]);
+  assert.deepEqual(b.lain.map((x) => x.id), [1, 2, 4]);
+  assert.equal(b.status, 'belum dihitung');
+});
+
+test('hasil Ambil/Perbarui data dilaporkan jujur', () => {
+  const a = { versi_id: 5, gagal_id: null, versi_ditahan_id: null };
+  assert.match(pesanAmbil(a, a), /Tidak ada perubahan/);
+  assert.match(pesanAmbil(a, { ...a, versi_id: 6 }), /Data baru diambil.*draf/);
+  assert.match(pesanAmbil({ ...a, versi_id: null }, { ...a, versi_id: 6 }), /Data diambil/);
+  assert.match(pesanAmbil(a, { ...a, gagal_id: 2 }), /gagal/);
+  assert.match(pesanAmbil(a, { ...a, versi_ditahan_id: 9 }), /ditahan/);
 });

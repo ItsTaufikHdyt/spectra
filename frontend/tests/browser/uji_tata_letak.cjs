@@ -24,6 +24,7 @@ async function buka(w, h, tema) {
   page.on('pageerror', (e) => page.err.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 500|uniform3fv/.test(m.text())) page.err.push(m.text()); });
   await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
+  await page.waitForFunction(() => { const b = document.querySelector('[data-uji="nyalakan-semua"]'); return b && !b.disabled; }, null, { timeout: 60000 }); await page.evaluate(() => document.querySelector('[data-uji="nyalakan-semua"]').click()); // bangunan tidak dimuat otomatis: nyalakan semua kelurahan
   await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
   for (let i = 0; i < 60; i++) { if (await page.evaluate(() => window.__spectra.tileset.tilesLoaded)) break; await sleep(500); }
   await sleep(3000);
@@ -89,9 +90,9 @@ async function pilihBangunan(page) {
     cek(`[${tema}] sorotan bertahan setelah ganti tema ke ${lain}`, bedaB > 150, `piksel berbeda dari setelah dibatalkan: ${bedaB}`);
     await ganti(tema);
     const bedaDasar = await beda(p, dasar, await snap(p));
-    // gaya tileset harus sama dengan tema (terang = warna bangunan abu-biru, gelap = tanpa gaya); piksel hanya pelengkap (derau LOD/basemap)
+    // gaya tileset harus sama dengan tema (kedua tema tanpa gaya: bangunan putih); piksel hanya pelengkap (derau LOD/basemap)
     const gaya = await p.evaluate(() => { const st = window.__spectra.tileset.style; return st ? JSON.stringify(st.style ?? st._style ?? st.color ?? 'ada') : null; });
-    const gayaOk = tema === 'terang' ? !!gaya && /7C8E9C/i.test(gaya) : gaya === null;
+    const gayaOk = gaya === null;
     cek(`[${tema}] setelah batal pilih dan kembali ke ${tema}, gaya bangunan = gaya tema dan piksel mendekati dasar (tanpa warna campuran)`, gayaOk && bedaDasar < 1200, `gaya=${(gaya || 'null').slice(0, 60)}; piksel berbeda dari dasar: ${bedaDasar}`);
     cek(`[${tema}] panel kanan tidak menutup otomatis tetapi menampilkan keadaan kosong`, await p.getByText('Belum ada objek dipilih').isVisible());
     if (tema === 'terang') {
@@ -179,6 +180,7 @@ async function pilihBangunan(page) {
     if (tanpaPerbaikan) await ctx.route('**/src/composables/stabilkanKamera.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: 'export const stabilkanKamera = () => () => {};' }));
     const page = await ctx.newPage(); page.err = []; page.on('pageerror', (e) => page.err.push(String(e)));
     await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
+    await page.waitForFunction(() => { const b = document.querySelector('[data-uji="nyalakan-semua"]'); return b && !b.disabled; }, null, { timeout: 60000 }); await page.evaluate(() => document.querySelector('[data-uji="nyalakan-semua"]').click()); // bangunan tidak dimuat otomatis: nyalakan semua kelurahan
     await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
     await sleep(4000);
     return page;

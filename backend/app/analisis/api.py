@@ -112,7 +112,7 @@ tulis = APIRouter(prefix="/api/analisis", tags=["analisis (admin)"], dependencie
 # --- keterlihatan --------------------------------------------------------------------
 _PROSES = """
 SELECT p.id, p.status, p.jenis_target, p.versi_bahaya_id, p.versi_target_id, p.versi_wilayah_id, p.toleransi_m::float8 AS toleransi_m, p.versi_metode,
-       p.peringatan, p.waktu_selesai, p.waktu_verifikasi, p.menggantikan_proses_id, p.hash_target,
+       p.peringatan, p.waktu_selesai, p.waktu_verifikasi, p.menggantikan_proses_id, p.hash_target, p.ditarik_manual,
        lb.id AS lapisan_id, lb.judul AS lapisan, lb.subkategori, lb.sifat, lb.skala, lb.periode_label, lb.periode_parsial,
        lb.catatan_publik, lt.catatan_publik AS catatan_publik_target, lt.id AS lapisan_target_id,
        vb.hash AS versi_hash, vb.waktu_ambil, lt.judul AS target,
@@ -152,7 +152,7 @@ def _label(p: dict) -> dict:
             "catatan": f"Berdasarkan poligon geoportal skala 1:{skala}; per bangunan bersifat indikatif, bukan hasil survei lapangan."}
 
 
-_INTERNAL = ("peringatan", "hash_target", "versi_bahaya_id", "versi_target_id", "versi_wilayah_id", "menggantikan_proses_id")
+_INTERNAL = ("ditarik_manual", "peringatan", "hash_target", "versi_bahaya_id", "versi_target_id", "versi_wilayah_id", "menggantikan_proses_id")
 
 
 def _keluar(p: dict, admin_: bool) -> dict:
@@ -224,14 +224,15 @@ def daftar_lapisan(admin_: Peran, kategori: Annotated[str | None, Query(max_leng
             "SELECT l.id, l.judul, l.abstrak, l.type_name, l.kategori, l.subkategori, l.sifat, l.berkelas, l.jenis_geometri, l.skala, l.periode_label, "
             "l.periode_mulai, l.periode_selesai, l.periode_parsial, l.status_kategori, l.status_wfs, l.pemetaan_kelas->'kode' AS kelas, "
             "l.pemetaan_atribut, l.catatan_publik, v.id AS versi_id, v.hash AS versi_hash, v.waktu_ambil, v.jumlah_fitur, "
-            "(SELECT max(h.id) FROM analisis.versi_lapisan h WHERE h.lapisan_id = l.id AND h.status = 'ditahan') AS versi_ditahan_id "
+            "(SELECT max(h.id) FROM analisis.versi_lapisan h WHERE h.lapisan_id = l.id AND h.status = 'ditahan') AS versi_ditahan_id, "
+            "(SELECT max(u.id) FROM analisis.upaya_gagal u WHERE u.lapisan_id = l.id) AS gagal_id "
             "FROM analisis.lapisan l LEFT JOIN LATERAL (SELECT * FROM analisis.versi_lapisan v WHERE v.lapisan_id = l.id AND v.status = 'aktif' "
             "ORDER BY v.id DESC LIMIT 1) v ON true "
             "WHERE (%(k)s::text IS NULL OR l.kategori = %(k)s) AND (%(s)s::text IS NULL OR l.sifat = %(s)s) "
             "AND (%(a)s OR l.status_kategori = 'terverifikasi') ORDER BY l.kategori, l.periode_mulai, l.judul", {"k": kategori, "s": sifat, "a": admin_}))
     if not admin_:
         for x in lapisan:
-            del x["pemetaan_atribut"], x["versi_ditahan_id"], x["versi_id"]
+            del x["pemetaan_atribut"], x["versi_ditahan_id"], x["versi_id"], x["gagal_id"]
     return {"lapisan": lapisan}
 
 
@@ -516,16 +517,16 @@ def _ada_lapisan(conn, lid: int) -> None:
 @tulis.post("/katalog/sinkron", status_code=202)
 def sinkron():
     with buka() as c:
-        antrean.tambah(c, "sinkron", {})
-    return {"status": "antre"}
+        tid = antrean.tambah(c, "sinkron", {})
+    return {"status": "antre", "tugas_id": tid}
 
 
 @tulis.post("/lapisan/{lid}/cek-pembaruan", status_code=202)
 def cek_pembaruan(lid: Id, body: CekIn | None = None):
     with buka() as c:
         _ada_lapisan(c, lid)
-        antrean.tambah(c, "cek", {"lapisan_id": lid, **{k: v for k, v in (body or CekIn()).model_dump().items() if v}})
-    return {"status": "antre"}
+        tid = antrean.tambah(c, "cek", {"lapisan_id": lid, **{k: v for k, v in (body or CekIn()).model_dump().items() if v}})
+    return {"status": "antre", "tugas_id": tid}
 
 
 def _pengaturan(conn, lid: int) -> tuple:
@@ -630,6 +631,15 @@ def verifikasi_proses(pid: Id, body: Oleh):
 @tulis.post("/proses/{pid}/arsipkan")
 def arsipkan_proses(pid: Id):
     return _aksi("arsipkan_proses", pid, "diarsipkan")
+
+
+@tulis.delete("/proses/{pid}")
+def hapus_proses(pid: Id):
+    """Permanen: tidak bisa dibatalkan."""
+    with buka() as c:
+        c.execute(KUNCI_TUNGGU)
+        admin.hapus_proses(c, pid)
+    return {"id": pid, "status": "dihapus"}
 
 
 @tulis.post("/gabungan", status_code=202)

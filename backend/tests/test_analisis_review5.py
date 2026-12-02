@@ -187,3 +187,79 @@ def test_di_tepi_tepi_bersama_satu_kelas_bukan_tepi(klien, db):  # noqa: F811
     pid = jalankan(db, h, f)
     admin.verifikasi_proses(db, pid, "a")
     assert [o["di_tepi"] for o in klien.get(f"/api/analisis/proses/{pid}/objek").json()["objek"]] == [False]
+
+
+# --- terbitkan lagi ---------------------------------------------------------------------
+def terbit_lalu_tarik(db):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA)
+    pid = jalankan(db, h)
+    admin.verifikasi_proses(db, pid, "a")
+    admin.arsipkan_proses(db, pid)
+    return h, pid
+
+
+def test_hasil_yang_ditarik_sendiri_bisa_diterbitkan_lagi(klien, db):  # noqa: F811
+    _, pid = terbit_lalu_tarik(db)
+    assert [x["ditarik_manual"] for x in klien.get("/api/analisis/proses", headers=ADMIN).json()["proses"] if x["id"] == pid] == [True]
+    assert klien.post(f"/api/analisis/proses/{pid}/verifikasi", json={"oleh": "a"}, headers=ADMIN).status_code == 200
+    r = klien.get(f"/api/analisis/proses/{pid}/ringkasan").json()
+    assert r["status"] == "terverifikasi" and "ditarik_manual" not in r
+
+
+@pytest.mark.parametrize("sebab", ["pengaturan_berubah", "digantikan", "draf_dibuang", "data_baru"])
+def test_arsip_lain_tidak_bisa_diterbitkan_lagi(klien, db, sebab):  # noqa: F811
+    if sebab == "draf_dibuang":
+        h, _ = lapisan(db, "h", BAHAYA)
+        pid = jalankan(db, h)
+        admin.arsipkan_proses(db, pid)
+    else:
+        h, pid = terbit_lalu_tarik(db)
+    if sebab == "pengaturan_berubah":
+        admin.arsipkan_lapisan(db, h)
+    elif sebab == "digantikan":
+        admin.verifikasi_proses(db, pid, "a")
+        admin.verifikasi_proses(db, jalankan(db, h), "a")
+    elif sebab == "data_baru":
+        versi(db, h, [kotak(0, 0, 300, 300)])
+    assert klien.post(f"/api/analisis/proses/{pid}/verifikasi", json={"oleh": "a"}, headers=ADMIN).status_code == 422
+    assert status(db, "proses", pid) == "diarsipkan"
+
+
+# --- hapus hasil (aturan diubah pemilik 2026-11-29) -------------------------------------
+def sisa(db, pid):  # noqa: F811
+    return sum(db.execute(f"SELECT count(*) FROM analisis.{t} WHERE {k} = %s", (pid,)).fetchone()[0]
+               for t, k in (("proses", "id"), ("hasil", "proses_id"), ("hasil_objek", "proses_id"), ("ringkasan", "proses_id")))
+
+
+def test_hapus_hasil_beserta_turunannya(klien, db):  # noqa: F811
+    _, _, a, b, g = dua_proses_terverifikasi(db)
+    db.execute("UPDATE analisis.proses SET menggantikan_proses_id = %s WHERE id = %s", (a, b))
+    admin.arsipkan_proses(db, a)
+    assert sisa(db, a) > 0
+    r = klien.delete(f"/api/analisis/proses/{a}", headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert sisa(db, a) == 0 and status(db, "proses", b) == "terverifikasi"
+    assert not db.execute("SELECT 1 FROM analisis.gabungan WHERE id = %s", (g,)).fetchone()
+    assert not db.execute("SELECT 1 FROM analisis.profil_bangunan WHERE gabungan_id = %s", (g,)).fetchone()
+    assert klien.get(f"/api/analisis/proses/{a}/ringkasan").status_code == 404
+    assert klien.delete(f"/api/analisis/proses/{a}", headers=ADMIN).status_code == 422
+
+
+@pytest.mark.parametrize("keadaan, boleh", [("draf", True), ("gagal", True), ("diarsipkan", True), ("terverifikasi", False), ("antre", False), ("berjalan", False)])
+def test_hapus_hanya_yang_tidak_sedang_terbit_atau_dihitung(klien, db, keadaan, boleh):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA)
+    pid = jalankan(db, h)
+    db.execute("UPDATE analisis.proses SET status = %s WHERE id = %s", (keadaan, pid))
+    assert klien.delete(f"/api/analisis/proses/{pid}", headers=ADMIN).status_code == (200 if boleh else 422)
+    assert (sisa(db, pid) == 0) is boleh
+
+
+# --- panel admin sederhana ---------------------------------------------------------------
+def test_sinkron_dan_cek_mengembalikan_tugas_dan_gagal_terlihat(klien, db):  # noqa: F811
+    h, _ = lapisan(db, "h", BAHAYA)
+    for r in (klien.post("/api/analisis/katalog/sinkron", headers=ADMIN), klien.post(f"/api/analisis/lapisan/{h}/cek-pembaruan", json={"paksa": True}, headers=ADMIN)):
+        assert r.status_code == 202 and klien.get(f"/api/analisis/antrean/{r.json()['tugas_id']}", headers=ADMIN).json()["status"] == "antre"
+    admin_ = lambda: next(x for x in klien.get("/api/analisis/lapisan", headers=ADMIN).json()["lapisan"] if x["id"] == h)  # noqa: E731
+    assert admin_()["gagal_id"] is None
+    db.execute("INSERT INTO analisis.upaya_gagal (lapisan_id, alasan) VALUES (%s, 'uji')", (h,))
+    assert admin_()["gagal_id"] and "gagal_id" not in next(x for x in klien.get("/api/analisis/lapisan").json()["lapisan"] if x["id"] == h)

@@ -16,7 +16,7 @@ from ..statistik import DP  # noqa: F401 — menambahkan data-pipeline/db ke sys
 from . import antrean
 from .ambil import hash_bangunan, versi_aktif
 from .aturan import alasan_ditolak_sebagai_bahaya
-from .hitung import Ditolak
+from .hitung import VERSI_METODE, Ditolak
 
 
 def petakan_kelas(conn, lapisan_id: int, kode: dict[str, str], sumber: str, oleh: str) -> None:
@@ -48,6 +48,8 @@ def arsipkan_lapisan(conn, lapisan_id: int) -> None:
     pakai = ("SELECT p.id FROM analisis.proses p JOIN analisis.versi_lapisan v ON v.id IN (p.versi_bahaya_id, p.versi_target_id) "
              "WHERE v.lapisan_id = %s")
     conn.execute(f"UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE proses_ids && ARRAY({pakai})", (lapisan_id,))
+    # pengaturan berubah: yang pernah ditarik sendiri pun tidak boleh terbit lagi dengan label lama
+    conn.execute(f"UPDATE analisis.proses SET ditarik_manual = false WHERE ditarik_manual AND id IN ({pakai})", (lapisan_id,))
     ids = [r[0] for r in conn.execute(f"SELECT id FROM analisis.proses WHERE status <> 'diarsipkan' AND id IN ({pakai})", (lapisan_id,)).fetchall()]
     if not ids:
         return
@@ -55,7 +57,7 @@ def arsipkan_lapisan(conn, lapisan_id: int) -> None:
     bebas = _bebas(conn, ids)
     conn.execute("UPDATE analisis.proses SET status = 'diarsipkan' WHERE id = ANY(%s)", (bebas,))
     for i in set(ids) - set(bebas):
-        antrean.tambah(conn, "admin", {"aksi": "arsipkan_proses", "id": i, "oleh": None})
+        antrean.tambah(conn, "admin", {"aksi": "arsipkan_proses", "id": i, "oleh": None})  # belum pernah publik: tidak bisa terbit lagi
 
 
 def verifikasi_kategori(conn, lapisan_id: int, oleh: str) -> None:
@@ -81,16 +83,16 @@ def _nama(oleh: str) -> str:
 def verifikasi_proses(conn, proses_id: int, oleh: str) -> None:
     """draf -> terverifikasi. Proses terverifikasi lain atas lapisan dan target yang sama diarsipkan; gabungannya diantrekan ulang."""
     p = conn.execute("SELECT p.status, p.jenis_target, p.versi_bahaya_id, p.versi_target_id, p.hash_target, lb.id, lt.id, lb.status_kategori, "
-                     "COALESCE(lt.status_kategori, 'terverifikasi') FROM analisis.proses p "
+                     "COALESCE(lt.status_kategori, 'terverifikasi'), p.ditarik_manual AND p.waktu_verifikasi IS NOT NULL AND p.versi_metode = %s FROM analisis.proses p "
                      "JOIN analisis.versi_lapisan vb ON vb.id = p.versi_bahaya_id JOIN analisis.lapisan lb ON lb.id = vb.lapisan_id "
                      "LEFT JOIN analisis.versi_lapisan vt ON vt.id = p.versi_target_id LEFT JOIN analisis.lapisan lt ON lt.id = vt.lapisan_id "
-                     "WHERE p.id = %s FOR UPDATE OF p, lb", (proses_id,)).fetchone()  # lb: verifikasi serentak berurutan
+                     "WHERE p.id = %s FOR UPDATE OF p, lb", (VERSI_METODE, proses_id)).fetchone()  # lb: verifikasi serentak berurutan
     if p is None:
         raise Ditolak(f"Proses {proses_id} tidak ada.")
     status, jenis_target, vb, vt, hash_target, lapisan_bahaya, lapisan_target = p[:7]
-    if status != "draf":
-        raise Ditolak(f"Hanya proses berstatus draf yang dapat diverifikasi (status sekarang: {status}).")
-    if p[7:] != ("terverifikasi", "terverifikasi"):
+    if status != "draf" and not (status == "diarsipkan" and p[9]):  # ditarik sendiri: boleh diterbitkan lagi bila datanya masih sama
+        raise Ditolak(f"Hanya draf, atau hasil yang Anda tarik sendiri, yang dapat diterbitkan (status sekarang: {status}).")
+    if p[7:9] != ("terverifikasi", "terverifikasi"):
         raise Ditolak("Kategori lapisan bahaya atau target tidak lagi terverifikasi.")
     aktif_bahaya, aktif_target = versi_aktif(conn, lapisan_bahaya), vt and versi_aktif(conn, lapisan_target)
     if aktif_bahaya is None or (vt and aktif_target is None):
@@ -99,9 +101,9 @@ def verifikasi_proses(conn, proses_id: int, oleh: str) -> None:
         raise Ditolak("Draf usang: sumber sudah punya versi yang lebih baru. Jalankan ulang prosesnya.")
     if jenis_target == "bangunan" and hash_bangunan(conn) != hash_target:
         raise Ditolak("Draf usang: data bangunan sudah berubah. Jalankan ulang prosesnya.")
-    conn.execute("UPDATE analisis.proses SET status = 'terverifikasi', diverifikasi_oleh = %s, waktu_verifikasi = now() WHERE id = %s", (_nama(oleh), proses_id))
+    conn.execute("UPDATE analisis.proses SET status = 'terverifikasi', ditarik_manual = false, diverifikasi_oleh = %s, waktu_verifikasi = now() WHERE id = %s", (_nama(oleh), proses_id))
     lama = [r[0] for r in conn.execute(
-        "UPDATE analisis.proses p SET status = 'diarsipkan' FROM analisis.versi_lapisan vb WHERE vb.id = p.versi_bahaya_id AND vb.lapisan_id = %s "
+        "UPDATE analisis.proses p SET status = 'diarsipkan', ditarik_manual = false FROM analisis.versi_lapisan vb WHERE vb.id = p.versi_bahaya_id AND vb.lapisan_id = %s "
         "AND p.status = 'terverifikasi' AND p.id <> %s AND p.jenis_target = %s "
         "AND (SELECT v.lapisan_id FROM analisis.versi_lapisan v WHERE v.id = p.versi_target_id) IS NOT DISTINCT FROM %s::int RETURNING p.id",
         (lapisan_bahaya, proses_id, jenis_target, lapisan_target)).fetchall()]
@@ -112,9 +114,28 @@ def verifikasi_proses(conn, proses_id: int, oleh: str) -> None:
 
 def arsipkan_proses(conn, proses_id: int) -> None:
     """Penarikan manual: gabungan yang memakai proses ini ikut diarsipkan."""
-    if not conn.execute("UPDATE analisis.proses SET status = 'diarsipkan' WHERE id = %s AND status <> 'diarsipkan'", (proses_id,)).rowcount:
+    if not conn.execute("UPDATE analisis.proses SET status = 'diarsipkan', ditarik_manual = true WHERE id = %s AND status <> 'diarsipkan'", (proses_id,)).rowcount:
         raise Ditolak(f"Proses {proses_id} tidak ada atau sudah diarsipkan.")
     conn.execute("UPDATE analisis.gabungan SET status = 'diarsipkan' WHERE %s = ANY(proses_ids)", (proses_id,))
+
+
+def hapus_proses(conn, proses_id: int) -> None:
+    """Hapus PERMANEN satu hasil beserta turunannya (gabungan yang memakainya ikut hilang).
+    Yang sedang terbit harus ditarik dulu; yang masih antre/dihitung tidak bisa dihapus."""
+    baris = conn.execute("SELECT status FROM analisis.proses WHERE id = %s FOR UPDATE", (proses_id,)).fetchone()
+    if baris is None:
+        raise Ditolak(f"Proses {proses_id} tidak ada.")
+    if baris[0] == "terverifikasi":
+        raise Ditolak("Hasil sedang terbit: tarik dulu, baru hapus.")
+    if baris[0] in ("antre", "berjalan"):
+        raise Ditolak("Hasil masih dihitung; tunggu selesai.")
+    gabungan_ = "SELECT id FROM analisis.gabungan WHERE %s = ANY(proses_ids)"
+    conn.execute(f"DELETE FROM analisis.profil_bangunan WHERE gabungan_id IN ({gabungan_})", (proses_id,))
+    conn.execute(f"DELETE FROM analisis.gabungan WHERE id IN ({gabungan_})", (proses_id,))
+    for tabel in ("hasil", "hasil_objek", "ringkasan"):
+        conn.execute(f"DELETE FROM analisis.{tabel} WHERE proses_id = %s", (proses_id,))
+    conn.execute("UPDATE analisis.proses SET menggantikan_proses_id = NULL WHERE menggantikan_proses_id = %s", (proses_id,))
+    conn.execute("DELETE FROM analisis.proses WHERE id = %s", (proses_id,))
 
 
 def verifikasi_gabungan(conn, gabungan_id: int, oleh: str) -> None:

@@ -34,12 +34,15 @@ async function buka(w, h, tema, mode = 'seimbang') {
   await page.evaluate(() => { for (const d of document.querySelectorAll('body > div')) if (d.style.position === 'fixed') d.remove(); });
   return page;
 }
+// >= 768 px: tombol rail; HP: tombol header lalu tab.
 const bukaAnalisis = async (p) => {
-  if (!(await p.locator('#panel-kanan').isVisible())) {
-    const tombol = p.getByRole('button', { name: /Tampilkan (informasi objek|panel informasi)/ });
-    await tombol.filter({ visible: true }).first().click();
+  if (p.viewportSize().width >= 768) {
+    const rail = p.getByRole('button', { name: 'Tampilkan analisis' });
+    if (await rail.count()) await rail.click();
+  } else {
+    if (!(await p.locator('#panel-kanan').isVisible())) await p.getByRole('button', { name: 'Tampilkan panel informasi' }).click();
+    await p.getByRole('tab', { name: 'Analisis' }).click();
   }
-  await p.getByRole('tab', { name: 'Analisis' }).click();
   await sleep(1200);
 };
 const pilih = async (p, uji, nilai) => { await p.locator(`[data-uji="${uji}"]`).selectOption(String(nilai)); await sleep(2500); };
@@ -109,7 +112,7 @@ const dekat = async (p, R = 700, pitch = -35) => {
     const csv = fs.readFileSync(await unduhan.path(), 'utf8');
     cek(`[${tema}] unduh CSV`, csv.startsWith('id,zona,persen') && csv.includes('catatan_publik'), unduhan.suggestedFilename());
 
-    await p.locator('#isi-analisis').getByText('50%', { exact: true }).click(); await sleep(2500);
+    await p.getByText('Pengaturan lanjutan').click(); await p.locator('#isi-analisis').getByText('50%', { exact: true }).click(); await sleep(2500);
     cek(`[${tema}] ambang 50% mengubah definisi persen; angka utama tetap`, (await panel(p)).includes('Tertutup minimal 50%') && (await p.locator('[data-uji="angka-utama"]').first().innerText()) === utama);
 
     // T1: pada setiap ambang, tidak ada fitur tile yang bersinggungan berwarna asli
@@ -157,6 +160,8 @@ const dekat = async (p, R = 700, pitch = -35) => {
     await p.screenshot({ path: path.join(SHOT, `kartu-bangunan-${tema}-1440.png`) });
     cek(`[${tema}] kontras kartu bangunan >= 4,5:1`, ada && !(await kontras(p, '#judul-profil')).length);
 
+    // deret/multi-bahaya disembunyikan (GABUNGAN_AKTIF); GABUNGAN=1 bila diaktifkan lagi
+    if (process.env.GABUNGAN) {
     // deret kejadian dan multi-bahaya
     await bukaAnalisis(p);
     await p.getByRole('button', { name: 'Deret banjir' }).click(); await sleep(500);
@@ -171,8 +176,10 @@ const dekat = async (p, R = 700, pitch = -35) => {
     t = await panel(p);
     cek(`[${tema}] multi-bahaya: profil bukan skor; karhutla = kebakaran hutan dan lahan`, t.includes('bukan skor') && t.includes('Area rawan kebakaran hutan dan lahan') && !/karhutla/i.test(t));
 
+    }
+    await bukaAnalisis(p);
+
     // fasilitas
-    await p.getByRole('button', { name: 'Satu bahaya' }).click();
     await p.getByLabel('Target').selectOption('Sebaran Posyandu di Kota Bontang'); await sleep(400);
     await pilih(p, 'pilih-bahaya', D.fasilitas);
     t = await panel(p);
@@ -202,13 +209,13 @@ const dekat = async (p, R = 700, pitch = -35) => {
   // ---- keyboard ----
   {
     const p = await buka(1440, 900, 'terang');
-    await p.getByRole('button', { name: /Tampilkan informasi objek/ }).focus(); await p.keyboard.press('Enter'); await sleep(500);
-    await p.getByRole('tab', { name: 'Peta dan objek' }).focus(); await p.keyboard.press('ArrowRight'); await sleep(1200);
-    cek('keyboard: panah membuka tab Analisis', (await p.getByRole('tab', { name: 'Analisis' }).getAttribute('aria-selected')) === 'true');
+    await p.getByRole('button', { name: 'Tampilkan analisis' }).focus(); await p.keyboard.press('Enter'); await sleep(1200);
+    cek('keyboard: Enter pada tombol rail membuka panel Analisis', await p.locator('#isi-analisis').isVisible());
     const fokus = () => p.evaluate(() => { const e = document.activeElement; return `${e.tagName}:${e.getAttribute('data-uji') || e.type || ''}:${e.textContent.trim().slice(0, 20)}`; });
     const jalan = async (re, maks = 40) => { for (let i = 0; i < maks; i++) { await p.keyboard.press('Tab'); if (re.test(await fokus())) return true; } return false; };
     cek('keyboard: Tab mencapai pilihan bahaya', await jalan(/SELECT:pilih-bahaya/));
     await p.locator('[data-uji="pilih-bahaya"]').selectOption(String(D.banjir_contoh)); await sleep(2500);
+    await p.getByText('Pengaturan lanjutan').click();
     cek('keyboard: Tab mencapai ambang (radio)', await jalan(/INPUT:radio/));
     await p.keyboard.press('ArrowRight'); await sleep(1500);
     cek('keyboard: panah mengganti ambang', await p.getByRole('radio', { name: '25%' }).isChecked());
@@ -226,15 +233,13 @@ const dekat = async (p, R = 700, pitch = -35) => {
     cek(`[${tema}] token salah ditolak`, (await panel(p)).includes('Token admin salah'));
     await p.locator('[data-uji="token"]').fill(TOKEN); await p.getByRole('button', { name: 'Masuk' }).click(); await sleep(3000);
     let t = await panel(p);
-    cek(`[${tema}] admin melihat draf dan antrean`, t.includes(`#${D.draf} `) && t.includes('Antrean'));
+    cek(`[${tema}] admin melihat draf dan antrean`, t.includes('— draf') && t.includes('Antrean'));
     await p.locator('[data-uji="oleh"]').fill('Uji Browser');
     await p.getByLabel('Target').first().selectOption('Sebaran Klinik di Kota Bontang'); await sleep(400);
     await pilih(p, 'pilih-bahaya', D.draf);
     cek(`[${tema}] hasil draf berlabel "Draf — belum diverifikasi"`, (await panel(p)).includes('Draf — belum diverifikasi'));
-    const lapisanBahaya = p.getByRole('group', { name: 'Jalankan analisis' }).getByLabel('Bahaya');
-    const nilai = await lapisanBahaya.locator('option', { hasText: 'Tahun 2024' }).getAttribute('value');
-    await lapisanBahaya.selectOption(nilai);
-    await p.getByRole('button', { name: 'Tinjau sebelum menjalankan' }).click(); await sleep(3000);
+    // Hitung pada baris Banjir 2024 membuka kartu konfirmasi
+    await p.locator('#isi-analisis li[data-lapisan]', { hasText: 'Tahun 2024' }).getByRole('button', { name: /^Hitung/ }).click(); await sleep(3000);
     const konfirmasi = await p.getByRole('region', { name: 'Konfirmasi analisis' }).innerText();
     cek(`[${tema}] kartu konfirmasi lengkap + peta mini`, ['Kategori', 'Abstrak', 'Geometri', 'Jumlah fitur', 'Periode', 'Skala', 'Contoh atribut'].every((x) => konfirmasi.includes(x)) && (await p.locator('[aria-label="Konfirmasi analisis"] svg path').count()) > 0);
     await p.getByRole('region', { name: 'Konfirmasi analisis' }).scrollIntoViewIfNeeded();
@@ -244,7 +249,7 @@ const dekat = async (p, R = 700, pitch = -35) => {
     cek(`[${tema}] token hanya di sessionStorage`, await p.evaluate((t) => sessionStorage.getItem('spectra.analisis.token') === t, TOKEN));
     await p.locator('[data-uji="keluar"]').click(); await sleep(2500);
     t = await panel(p);
-    cek(`[${tema}] keluar: token terhapus, draf hilang dari layar dan peta`, !(await p.evaluate(() => sessionStorage.getItem('spectra.analisis.token'))) && !t.includes('Draf —') && !t.includes(`#${D.draf} `) && !(await warnaGaya(p)));
+    cek(`[${tema}] keluar: token terhapus, draf hilang dari layar dan peta`, !(await p.evaluate(() => sessionStorage.getItem('spectra.analisis.token'))) && !t.includes('Draf —') && !t.includes('— draf') && !(await warnaGaya(p)));
     cek(`[${tema}] admin: tanpa galat halaman`, !p.log.galat.length, p.log.galat.join('|'));
     await p.context().close();
   }
@@ -257,9 +262,6 @@ const dekat = async (p, R = 700, pitch = -35) => {
     const lebar = await p.evaluate(() => ({ halaman: document.documentElement.scrollWidth, panel: [document.getElementById('panel-kanan').scrollWidth, document.getElementById('panel-kanan').clientWidth] }));
     cek(`[${tema}] 360 px: tanpa geser mendatar`, lebar.halaman <= 360 && lebar.panel[0] <= lebar.panel[1], JSON.stringify(lebar));
     await p.screenshot({ path: path.join(SHOT, `publik-${tema}-360.png`) });
-    await p.getByRole('button', { name: 'Deret banjir' }).click(); await sleep(400);
-    await pilih(p, 'pilih-gabungan', D.gabungan.deret_kejadian);
-    await p.screenshot({ path: path.join(SHOT, `deret-${tema}-360.png`) });
     await p.getByText('Mode admin', { exact: true }).click(); await sleep(300);
     await p.locator('[data-uji="token"]').fill(TOKEN); await p.getByRole('button', { name: 'Masuk' }).click(); await sleep(3000);
     await p.locator('[data-uji="keluar"]').scrollIntoViewIfNeeded();
@@ -299,21 +301,12 @@ const dekat = async (p, R = 700, pitch = -35) => {
 
     const p = await buka(1440, 900, 'terang');
     await bukaAnalisis(p);
+    // banding disembunyikan (LANJUTAN_AKTIF = false)
     await pilih(p, 'pilih-bahaya', D.banjir_contoh);
-    await p.getByText('Mode admin', { exact: true }).click(); await p.locator('[data-uji="token"]').fill(TOKEN); await p.getByRole('button', { name: 'Masuk' }).click(); await sleep(3000);
-    await p.getByRole('button', { name: `Banding dengan #${D.banjir_contoh}` }).click(); await sleep(2000);
-    await p.getByRole('button', { name: 'Tampilkan di peta' }).click(); await sleep(2000);
-    const t = await panel(p);
-    const chipBanding = await p.locator('main [data-uji="chip"]').innerText();
-    cek('banding: spanduk eksplisit, angka hasil lain disembunyikan, chip "Banding" berstatus Draf', /Mode banding versi \(Draf\)/.test(t) && !(await p.locator('[data-uji="angka-utama"]').count()) && /Banding versi/.test(chipBanding) && /Draf/.test(chipBanding), chipBanding);
-    await p.screenshot({ path: path.join(SHOT, 'banding-terang-1440.png') });
-    await p.getByRole('button', { name: 'Keluar mode banding' }).click(); await sleep(1500);
-    cek('banding: keluar mengembalikan hasil', (await p.locator('[data-uji="angka-utama"]').count()) > 0);
-    await p.locator('[data-uji="keluar"]').click(); await sleep(2500);
 
     // pengganti: publik melihat hasil lama, panel ditutup, lalu pengganti diverifikasi
     await pilih(p, 'pilih-bahaya', D.banjir_contoh);
-    await p.getByRole('button', { name: /Sembunyikan informasi/ }).first().click(); await sleep(500);
+    await p.getByRole('button', { name: 'Sembunyikan analisis' }).click(); await sleep(500);
     cek('panel ditutup: chip tetap terlihat', await p.locator('main [data-uji="chip"]').isVisible());
     await api(`/proses/${baru}/verifikasi`, { oleh: 'uji' });
     await sleep(36000);

@@ -122,8 +122,9 @@ const baru = (log) => log.konsol.filter((t) => !/uniform3fv|\/api\/|Failed to lo
       const u = r.request().url();
       r.fulfill({ json: /ringkasan/.test(u) ? { ...proses, ...angka } : /warna/.test(u) ? { objek: { 'BTG-BLD-000001': ['inti', 90, []] } } : /gabungan/.test(u) ? { gabungan: [] } : { proses: [proses] } });
     });
-    await page.getByRole('button', { name: /Tampilkan informasi objek/ }).click();
-    await page.getByRole('tab', { name: 'Analisis' }).click(); await sleep(800);
+    await page.waitForFunction(() => { const b = document.querySelector('[data-uji="nyalakan-semua"]'); return b && !b.disabled; }, null, { timeout: 60000 }); await page.evaluate(() => document.querySelector('[data-uji="nyalakan-semua"]').click()); // bangunan tidak dimuat otomatis
+    await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
+    await page.getByRole('button', { name: 'Tampilkan analisis' }).click(); await sleep(800);
     await page.locator('[data-uji="pilih-bahaya"]').selectOption('1'); await sleep(1500);
     for (const t of ['terang', 'gelap']) {
       await klik(page, `Tema ${t}`); await sleep(1500);

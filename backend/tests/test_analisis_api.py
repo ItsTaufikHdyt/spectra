@@ -43,7 +43,7 @@ TULIS = [("post", "/katalog/sinkron", None), ("post", "/lapisan/1/cek-pembaruan"
          ("post", "/versi/1/keputusan", {"oleh": "x", "terima": True}), ("post", "/proses", {"oleh": "x", "bahaya": 1}), ("get", "/proses/1/banding/2", None),
          ("post", "/proses/1/verifikasi", {"oleh": "x"}), ("post", "/proses/1/arsipkan", None),
          ("post", "/gabungan", {"jenis": "multi_bahaya", "proses_ids": [1, 2]}), ("post", "/gabungan/1/verifikasi", {"oleh": "x"}),
-         ("post", "/gabungan/1/arsipkan", None), ("get", "/antrean", None), ("get", "/antrean/1", None), ("get", "/lapisan/1/pratinjau", None)]
+         ("post", "/gabungan/1/arsipkan", None), ("get", "/antrean", None), ("get", "/antrean/1", None), ("get", "/lapisan/1/pratinjau", None), ("delete", "/proses/1", None)]
 
 
 def test_semua_rute_admin_diuji():
@@ -156,11 +156,13 @@ def test_alur_proses_gabungan_dan_bangunan(klien, db):  # noqa: F811
         ids.append(r.json()["id"])
     assert post("/gabungan", {"jenis": "deret_kejadian", "proses_ids": ids}).status_code == 422  # belum terverifikasi
     kerjakan(db, "hitung")
-    assert klien.get(f"/api/analisis/bangunan/{bid}").json()["bahaya"] == []
+    # basis data dev bisa berisi hasil terbit sungguhan: lihat hanya lapisan uji
+    punya_uji = lambda: [e["proses_id"] for e in klien.get(f"/api/analisis/bangunan/{bid}").json()["bahaya"] if e["lapisan"] in ("a", "b")]  # noqa: E731
+    assert punya_uji() == []
     for i in ids:
         assert post(f"/proses/{i}/verifikasi", {"oleh": "a"}).status_code == 200
         assert post(f"/proses/{i}/verifikasi", {"oleh": "a"}).status_code == 422
-    assert [e["proses_id"] for e in klien.get(f"/api/analisis/bangunan/{bid}").json()["bahaya"]] == ids
+    assert punya_uji() == ids
     assert klien.get(f"/api/analisis/proses/{ids[0]}/warna").json()["objek"][bid][0] == "inti"
     o = klien.get(f"/api/analisis/proses/{ids[0]}/objek").json()
     assert o["total"] >= 1 and bid in [r["id"] for r in o["objek"]]

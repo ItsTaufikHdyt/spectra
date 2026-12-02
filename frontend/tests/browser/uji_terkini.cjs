@@ -29,11 +29,11 @@ async function buka(tema, atur) {
   page.on('request', (r) => page.req.push(r.url()));
   if (atur) await atur(page);
   await page.goto(`${URL}/peta?debug=perf`, { waitUntil: 'load' });
+  await page.waitForFunction(() => { const b = document.querySelector('[data-uji="nyalakan-semua"]'); return b && !b.disabled; }, null, { timeout: 60000 }); await page.evaluate(() => document.querySelector('[data-uji="nyalakan-semua"]').click()); // bangunan tidak dimuat otomatis: nyalakan semua kelurahan
   await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
   await sleep(2500);
   await page.evaluate(() => { for (const d of document.querySelectorAll('body > div')) if (d.style.position === 'fixed') d.remove(); });
-  await page.getByRole('button', { name: /Tampilkan informasi objek/ }).click();
-  await page.getByRole('tab', { name: 'Kondisi terkini' }).click();
+  await page.getByRole('button', { name: 'Tampilkan kondisi terkini' }).click();
   return page;
 }
 
@@ -84,8 +84,8 @@ const kontrasPanel = (page) => page.evaluate(() => {
       const mean = g.some((x) => x == null) ? null : g.reduce((a, b) => a + b, 0) / g.length;
       cek('panel terbuka + polling tidak memicu render kanvas (0 frame / 10 dtk)', f1 - f0 === 0, `frame +${f1 - f0}`);
       cek('GPU saat diam tidak naik oleh panel (≤ baseline sistem + 3 poin)', mean === null || gpuSistem === null || mean <= gpuSistem + 3, `app ${mean === null ? '?' : mean.toFixed(1)}% vs sistem tanpa browser ${gpuSistem === null ? '?' : gpuSistem.toFixed(1)}%`);
-      await p.getByRole('tab', { name: 'Kondisi terkini' }).focus(); await p.keyboard.press('ArrowLeft');
-      cek('tab bisa dipindah dengan panah keyboard', (await p.getByRole('tab', { name: 'Peta dan objek' }).getAttribute('aria-selected')) === 'true');
+      await p.getByRole('button', { name: /Tampilkan informasi objek/ }).focus(); await p.keyboard.press('Enter'); await sleep(300);
+      cek('panel bisa diganti dari rail dengan keyboard', await p.locator('#isi-info').isVisible());
     }
     cek(`[${tema}] tanpa galat konsol/halaman`, !p.err.length, p.err.join('|'));
     await p.context().close();

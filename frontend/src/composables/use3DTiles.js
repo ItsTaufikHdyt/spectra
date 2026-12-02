@@ -11,8 +11,9 @@ import { parseContentUrl, pickFirst, readFeatureProperties, slugToName } from '@
 import { useThemeStore } from '@/stores/themeStore';
 import { getMapColors } from '@/utils/mapColors';
 import { attachTileset, clearHighlight, detachTileset, highlightFeature } from './tilesetStyle';
+import { bacaPilihan, kelurahanDiTitik, simpanPilihan } from '@/utils/aset3d';
 
-/** Master tileset 15 kelurahan (dibuat oleh data-pipeline/scripts/04_build_master.py). */
+/** Master tileset 15 kelurahan (04_build_master.py). Hanya dibaca untuk daftar kelurahan; tiap kelurahan dimuat sendiri saat dinyalakan. */
 export const MASTER_TILESET_URL = '/tiles/master-tileset.json';
 
 const MB = 1024 * 1024;
@@ -59,7 +60,14 @@ const ID_KEYS = ['id', 'gml_id', 'gmlId', 'identifier', 'objectid'];
 // State tingkat modul — instance tunggal yang dipakai bersama antar komponen.
 // Objek Cesium disimpan di shallowRef / variabel biasa (BUKAN ref/reactive).
 // ---------------------------------------------------------------------------
-const tilesetRef = shallowRef(null);
+/** slug -> Cesium3DTileset yang sedang ada di scene (Map biasa, BUKAN reaktif). */
+const tilesets = new Map();
+/** slug -> 'memuat' | 'tampil' | 'galat'; slug yang tidak ada = mati. Selalu diganti utuh agar reaktif. */
+const statusKel = shallowRef({});
+const galatKel = shallowRef({});
+/** { selesai, total } selama "Nyalakan semua"; null bila tidak sedang jalan. */
+const kemajuan = shallowRef(null);
+const MAKS_PARALEL = 3;
 /** [{ slug, name, region: [w,s,e,n,minH,maxH] (radian) }] — dari master-tileset.json. */
 const kelurahanList = shallowRef([]);
 const loadError = shallowRef(null);
@@ -67,7 +75,7 @@ const loadError = shallowRef(null);
 let pickHandler = null; // ScreenSpaceEventHandler — WAJIB di-destroy
 let selectionMarker = null; // entity penanda titik klik
 let overviewSource = null; // CustomDataSource ikhtisar kelurahan (bukan ref)
-let removeTileFailedListener = null;
+const penyimpanTileFailed = new Map(); // slug -> fungsi pelepas listener
 let visibilityScope = null; // effectScope terpisah dari siklus hidup komponen
 let loadingPromise = null;
 let loadGeneration = 0; // membatalkan load yang masih berjalan saat release
@@ -143,7 +151,7 @@ const resolvePick = (picked) => {
   if (picked instanceof Cesium.Cesium3DTileFeature) {
     return { content: picked.content, feature: picked };
   }
-  if (picked.content && picked.primitive === tilesetRef.value) {
+  if (picked.content && [...tilesets.values()].includes(picked.primitive)) {
     return { content: picked.content, feature: null };
   }
   return null;
@@ -190,6 +198,11 @@ const overviewCondition = (k, fovy, sse) =>
  * shortcut: kotak bounding region, bukan footprint nyata; ganti bila ETL sudah
  * membuat konten root kasar (lihat TODO(ETL) di data-pipeline/scripts/04_build_master.py).
  */
+const SELALU = () => new Cesium.DistanceDisplayCondition(0, Number.POSITIVE_INFINITY);
+// Kelurahan mati: kotak selalu tampil sebagai penanda; menyala: hanya saat kamera jauh (bangunan belum dirender).
+const kondisiIkhtisar = (k, fovy, sse) => (statusKel.value[k.slug] === 'tampil' ? overviewCondition(k, fovy, sse) : SELALU());
+const ikhtisarTampil = (k) => statusKel.value[k.slug] !== 'tampil' || k.geometricError > 0;
+
 const buildKelurahanOverview = (v, list) => {
   const source = new Cesium.CustomDataSource('ikhtisar-kelurahan');
   const colors = themeColors();
@@ -198,15 +211,14 @@ const buildKelurahanOverview = (v, list) => {
   const sse = currentProfile().tilesetSSE;
 
   for (const k of list) {
-    // geometricError 0 = root sudah berkonten (mis. bontang_lestari): bangunan selalu tampil.
-    if (!(k.geometricError > 0)) continue;
-    const showFar = overviewCondition(k, fovy, sse);
+    const showFar = kondisiIkhtisar(k, fovy, sse);
     const [w, s, e, n] = k.region;
     const rect = Cesium.Rectangle.fromRadians(w, s, e, n);
 
     source.entities.add({
       id: `${OVERVIEW_ID_PREFIX}${k.slug}`,
       name: k.name,
+      show: ikhtisarTampil(k),
       rectangle: {
         coordinates: rect,
         height: 0, // tinggi eksplisit: outline tidak didukung pada geometri clamp-to-ground
@@ -239,8 +251,9 @@ const refreshOverviewThresholds = (v, list) => {
   const bySlug = new Map(list.map((k) => [k.slug, k]));
   for (const entity of overviewSource.entities.values) {
     const k = bySlug.get(String(entity.id).slice(OVERVIEW_ID_PREFIX.length));
-    if (!k || !(k.geometricError > 0)) continue;
-    const cond = overviewCondition(k, fovy, sse);
+    if (!k) continue;
+    const cond = kondisiIkhtisar(k, fovy, sse);
+    entity.show = ikhtisarTampil(k);
     entity.rectangle.distanceDisplayCondition = cond;
     entity.label.distanceDisplayCondition = cond;
   }
@@ -270,6 +283,19 @@ const overviewSlugOf = (picked) => {
 
 const round = (n, digits) => Number(n.toFixed(digits));
 
+/** Keluarkan tileset dari scene dan destroy() agar memori GPU bebas (bukan sekadar show=false). */
+const lepasTileset = (ts) => {
+  if (!ts || ts.isDestroyed()) return;
+  // primitives.remove() ikut men-destroy tileset (destroyPrimitives default true).
+  if (isViewerAlive()) viewer.value.scene.primitives.remove(ts);
+  if (!ts.isDestroyed()) ts.destroy();
+};
+
+const setStatus = (slug, nilai) => {
+  const { [slug]: _lama, ...sisa } = statusKel.value;
+  statusKel.value = nilai ? { ...sisa, [slug]: nilai } : sisa;
+};
+
 const teardownTilePicking = () => {
   if (pickHandler && !pickHandler.isDestroyed()) pickHandler.destroy();
   pickHandler = null;
@@ -284,25 +310,22 @@ const releaseResources = () => {
   teardownTilePicking();
   clearSelectionVisuals();
   detachTileset(); // lepas referensi tileset di penyusun style sebelum tileset dihancurkan
+  kemajuan.value = null;
 
   visibilityScope?.stop();
   visibilityScope = null;
 
-  removeTileFailedListener?.();
-  removeTileFailedListener = null;
+  for (const lepas of penyimpanTileFailed.values()) lepas();
+  penyimpanTileFailed.clear();
 
   if (overviewSource && isViewerAlive()) viewer.value.dataSources.remove(overviewSource, true);
   overviewSource = null;
 
-  const tileset = tilesetRef.value;
-  tilesetRef.value = null;
+  for (const ts of tilesets.values()) lepasTileset(ts);
+  tilesets.clear();
+  statusKel.value = {};
+  galatKel.value = {};
   kelurahanList.value = [];
-
-  if (tileset && !tileset.isDestroyed()) {
-    // primitives.remove() ikut men-destroy tileset (destroyPrimitives default true).
-    if (isViewerAlive()) viewer.value.scene.primitives.remove(tileset);
-    if (!tileset.isDestroyed()) tileset.destroy();
-  }
 };
 
 // Hot reload (dev): bersihkan resource modul lama agar handler/tileset tidak bocor.
@@ -337,16 +360,20 @@ export function use3DTiles() {
       watch(
         () => settingsStore.level,
         () => {
+          for (const ts of tilesets.values()) if (!ts.isDestroyed()) ts.maximumScreenSpaceError = currentProfile().tilesetSSE;
           if (isViewerAlive()) refreshOverviewThresholds(viewer.value, kelurahanList.value);
           requestRender();
         }
       );
+      // Status kelurahan berubah -> kotak ikhtisar menyesuaikan.
+      watch(statusKel, () => {
+        if (isViewerAlive()) refreshOverviewThresholds(viewer.value, kelurahanList.value);
+        requestRender();
+      });
       watch(
         () => mapStore.is3DTilesActive,
         (isActive) => {
-          if (tilesetRef.value && !tilesetRef.value.isDestroyed()) {
-            tilesetRef.value.show = isActive; // show=false menghentikan traversal & request tile
-          }
+          for (const ts of tilesets.values()) if (!ts.isDestroyed()) ts.show = isActive; // show=false menghentikan traversal & request tile
           if (overviewSource) overviewSource.show = isActive;
           requestRender();
           if (!isActive) {
@@ -359,12 +386,13 @@ export function use3DTiles() {
   };
 
   /**
-   * Muat master-tileset.json. Idempoten dan aman terhadap unmount di tengah pemuatan.
-   * @returns {Promise<Cesium.Cesium3DTileset|null>}
+   * Baca master-tileset.json HANYA untuk daftar kelurahan (tanpa menambahkan tileset ke scene) dan pasang
+   * kotak ikhtisar. Idempoten dan aman terhadap unmount di tengah pemuatan.
+   * @returns {Promise<Array>} daftar kelurahan ([] bila gagal; loadError terisi)
    */
-  const load3DTiles = async (url = MASTER_TILESET_URL) => {
-    if (!isViewerAlive()) return null;
-    if (tilesetRef.value) return tilesetRef.value;
+  const muatDaftar = async (url = MASTER_TILESET_URL) => {
+    if (!isViewerAlive()) return [];
+    if (kelurahanList.value.length) return kelurahanList.value;
     if (loadingPromise) return loadingPromise;
 
     const generation = ++loadGeneration;
@@ -373,47 +401,24 @@ export function use3DTiles() {
 
     loadingPromise = (async () => {
       try {
-        const tileset = await Cesium.Cesium3DTileset.fromUrl(url, {
-          ...TILESET_OPTIONS,
-          maximumScreenSpaceError: currentProfile().tilesetSSE
-        });
-
-        // Dibatalkan (release dipanggil) atau viewer sudah dihancurkan selama await.
-        if (generation !== loadGeneration || v.isDestroyed()) {
-          tileset.destroy();
-          return null;
-        }
-
-        removeTileFailedListener = tileset.tileFailed.addEventListener((e) => {
-          console.warn('[use3DTiles] Tile gagal dimuat:', e.url, e.message);
-        });
-
-        v.scene.primitives.add(tileset);
-        tileset.show = mapStore.is3DTilesActive;
-        tilesetRef.value = tileset;
-        attachTileset(tileset, themeStore.theme); // gaya warna bangunan: hanya lewat penyusun style
-        startVisibilitySync();
-
-        // Daftar kelurahan untuk navigasi; kegagalan di sini tidak boleh menggagalkan tileset.
-        const list = await fetchKelurahanIndex(url).catch((err) => {
-          console.warn('[use3DTiles] Gagal membaca daftar kelurahan:', err.message);
-          return [];
-        });
-        if (generation !== loadGeneration) return null; // dibatalkan saat fetch indeks
+        const list = await fetchKelurahanIndex(url);
+        if (generation !== loadGeneration || v.isDestroyed()) return [];
+        if (!list.length) throw new Error('Daftar kelurahan kosong');
         kelurahanList.value = list;
+        startVisibilitySync();
 
         overviewSource = buildKelurahanOverview(v, list);
         overviewSource.show = mapStore.is3DTilesActive;
         await v.dataSources.add(overviewSource);
         requestRender();
-        if (generation !== loadGeneration) return null; // release sudah melepas overviewSource
+        if (generation !== loadGeneration) return [];
 
-        console.log(`[use3DTiles] Master tileset dimuat (${list.length} kelurahan)`);
-        return tileset;
+        console.log(`[use3DTiles] Daftar kelurahan dibaca (${list.length}); bangunan belum dimuat`);
+        return list;
       } catch (err) {
         loadError.value = err.message;
-        console.warn('[use3DTiles] Gagal memuat master tileset:', err.message);
-        return null;
+        console.warn('[use3DTiles] Gagal membaca daftar kelurahan:', err.message);
+        return [];
       } finally {
         loadingPromise = null;
       }
@@ -421,6 +426,91 @@ export function use3DTiles() {
 
     return loadingPromise;
   };
+
+  const ingatPilihan = () => simpanPilihan([...tilesets.keys()]);
+
+  /** Nyalakan satu kelurahan: tambahkan tilesetnya ke scene (lazy). Idempoten. @returns {Promise<boolean>} */
+  const nyalakan = async (slug) => {
+    if (!isViewerAlive() || !kelurahanList.value.some((k) => k.slug === slug)) return false;
+    if (statusKel.value[slug] === 'tampil') return true;
+    if (statusKel.value[slug] === 'memuat') return false;
+
+    const generation = loadGeneration;
+    const v = viewer.value;
+    setStatus(slug, 'memuat');
+    galatKel.value = { ...galatKel.value, [slug]: undefined };
+    try {
+      const ts = await Cesium.Cesium3DTileset.fromUrl(`/tiles/${slug}/tileset.json`, {
+        ...TILESET_OPTIONS,
+        maximumScreenSpaceError: currentProfile().tilesetSSE
+      });
+      // Dimatikan/dilepas selama menunggu, atau viewer sudah dihancurkan.
+      if (generation !== loadGeneration || v.isDestroyed() || statusKel.value[slug] !== 'memuat') {
+        ts.destroy();
+        return false;
+      }
+      penyimpanTileFailed.set(slug, ts.tileFailed.addEventListener((e) => console.warn('[use3DTiles] Tile gagal dimuat:', e.url, e.message)));
+      v.scene.primitives.add(ts);
+      ts.show = mapStore.is3DTilesActive;
+      tilesets.set(slug, ts);
+      attachTileset(ts, themeStore.theme); // gaya tema/analisis: hanya lewat penyusun style
+      setStatus(slug, 'tampil');
+      ingatPilihan();
+      requestRender();
+      return true;
+    } catch (err) {
+      if (generation === loadGeneration) {
+        setStatus(slug, 'galat');
+        galatKel.value = { ...galatKel.value, [slug]: err.message };
+      }
+      console.warn(`[use3DTiles] Gagal memuat ${slug}:`, err.message);
+      return false;
+    }
+  };
+
+  /** Matikan satu kelurahan: lepas dari scene dan destroy(). Idempoten. */
+  const matikan = (slug) => {
+    const ts = tilesets.get(slug);
+    if (ts) {
+      detachTileset(ts);
+      penyimpanTileFailed.get(slug)?.();
+      penyimpanTileFailed.delete(slug);
+      lepasTileset(ts);
+      tilesets.delete(slug);
+      ingatPilihan();
+    }
+    setStatus(slug, null); // juga membatalkan pemuatan yang masih berjalan
+    if (objectStore.selectedObject?.identity?.kelurahan === slugToName(slug)) {
+      clearSelectionVisuals();
+      objectStore.clearSelection();
+    }
+    requestRender();
+  };
+
+  /** Nyalakan banyak kelurahan bertahap (maks. 3 paralel) dengan indikator kemajuan. */
+  const nyalakanBanyak = async (slugs) => {
+    const antre = slugs.filter((s) => statusKel.value[s] !== 'tampil');
+    if (!antre.length || kemajuan.value) return;
+    const generation = loadGeneration;
+    kemajuan.value = { selesai: 0, total: antre.length };
+    const pekerja = async () => {
+      while (antre.length && generation === loadGeneration) {
+        await nyalakan(antre.shift());
+        if (kemajuan.value) kemajuan.value = { ...kemajuan.value, selesai: kemajuan.value.selesai + 1 };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(MAKS_PARALEL, antre.length) }, pekerja));
+    kemajuan.value = null;
+  };
+
+  const nyalakanSemua = () => nyalakanBanyak(kelurahanList.value.map((k) => k.slug));
+  const matikanSemua = () => {
+    for (const k of kelurahanList.value) if (statusKel.value[k.slug]) matikan(k.slug);
+    simpanPilihan([]);
+  };
+  /** Nyalakan kelurahan yang ada di pilihan terakhir (localStorage). */
+  const pulihkanPilihan = () => nyalakanBanyak(pilihanTersimpan().filter((s) => kelurahanList.value.some((k) => k.slug === s)));
+  const pilihanTersimpan = () => bacaPilihan();
 
   // -------------------------------------------------------------------------
   // Picking — hanya LEFT_CLICK (tanpa MOUSE_MOVE/hover), satu handler pada satu waktu.
@@ -437,7 +527,7 @@ export function use3DTiles() {
     const overviewSlug = overviewSlugOf(picked);
     if (overviewSlug) {
       objectStore.clearSelection();
-      flyToKelurahan(overviewSlug);
+      bukaKelurahan(overviewSlug);
       return;
     }
 
@@ -513,11 +603,15 @@ export function use3DTiles() {
     });
   };
 
-  /** Arahkan kamera agar seluruh kota Bontang (union 15 kelurahan) terlihat. */
+  /** Arahkan kamera agar seluruh kota Bontang (gabungan region 15 kelurahan, tanpa perlu tile termuat) terlihat. */
   const zoomToKota = (options) => {
-    const tileset = tilesetRef.value;
-    if (!tileset || tileset.isDestroyed()) return;
-    flyToSphere(tileset.boundingSphere, options);
+    const list = kelurahanList.value;
+    if (!list.length) return;
+    const gabung = list.reduce(
+      (g, { region: [w, s2, e, n] }) => [Math.min(g[0], w), Math.min(g[1], s2), Math.max(g[2], e), Math.max(g[3], n)],
+      [Infinity, Infinity, -Infinity, -Infinity]
+    );
+    flyToSphere(Cesium.BoundingSphere.fromRectangle3D(Cesium.Rectangle.fromRadians(...gabung)), options);
   };
 
   /** Arahkan kamera ke satu kelurahan berdasarkan slug (mis. 'bontang_kuala'). */
@@ -547,13 +641,38 @@ export function use3DTiles() {
 
   const zoomToBontangKuala = (options) => flyToKelurahan('bontang_kuala', options);
 
+  /** Nyalakan kelurahan lalu terbangkan kamera ke sana (tautan ?kelurahan=, pencarian, klik kotak ikhtisar). */
+  const bukaKelurahan = (slug, options) => {
+    nyalakan(slug);
+    flyToKelurahan(slug, options);
+  };
+
+  /** Nyalakan kelurahan yang memuat titik (derajat) bila belum menyala; dipakai saat terbang ke bangunan hasil analisis. */
+  const nyalakanDiTitik = (lon, lat) => {
+    const slug = kelurahanDiTitik(kelurahanList.value, lon, lat);
+    if (slug) nyalakan(slug);
+    return slug;
+  };
+
   return {
     // state (shallowRef)
-    tilesetRef,
     kelurahanList,
     loadError,
+    statusKel,
+    galatKel,
+    kemajuan,
     // siklus hidup
-    load3DTiles,
+    muatDaftar,
+    nyalakan,
+    matikan,
+    nyalakanSemua,
+    matikanSemua,
+    nyalakanBanyak,
+    pulihkanPilihan,
+    pilihanTersimpan,
+    tilesetPertama: () => [...tilesets.values()].find((t) => !t.isDestroyed()) ?? null,
+    bukaKelurahan,
+    nyalakanDiTitik,
     unload3DTiles: releaseResources,
     // interaksi
     setupTilePicking,

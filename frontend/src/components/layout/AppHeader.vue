@@ -71,7 +71,7 @@ const statusText = computed(
   () =>
     ({
       error: 'Model 3D gagal dimuat',
-      ready: `${formatNumber(kelurahanList.value.length)} kelurahan dimuat`,
+      ready: `${formatNumber(kelurahanList.value.length)} kelurahan tersedia`,
       loading: 'Memuat model 3D…'
     })[status.value]
 );

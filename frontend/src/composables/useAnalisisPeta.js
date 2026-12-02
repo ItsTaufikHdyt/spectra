@@ -2,11 +2,13 @@ import * as Cesium from 'cesium';
 import { onBeforeUnmount, watch } from 'vue';
 import { viewer } from './useCesium';
 import { setAnalisisStyle } from './tilesetStyle';
+import { use3DTiles } from './use3DTiles';
 import { useAnalisisStore } from '@/stores/analisisStore';
 
 /** Meneruskan hasil analisis (data biasa di store) ke peta. Gaya hanya disusun ulang saat pilihan berganti. */
 export function useAnalisisPeta() {
   const store = useAnalisisStore();
+  const { nyalakanDiTitik } = use3DTiles();
 
   watch(
     [() => store.peta, () => store.sorot],
@@ -19,6 +21,7 @@ export function useAnalisisPeta() {
     (t) => {
       const v = viewer.value;
       if (!t || !v || v.isDestroyed()) return;
+      nyalakanDiTitik(t.lon, t.lat); // kelurahan bangunan itu belum menyala -> nyalakan lalu sorot
       v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(t.lon, t.lat), 40), {
         duration: 1.5,
         offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 300)

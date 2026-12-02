@@ -12,8 +12,9 @@ Lapisan bahaya geoportal akan ditumpangsusunkan dengan 51.873 bangunan. Poligon 
 metadatanya lemah, dan dapat berubah sewaktu-waktu. Angka per bangunan mudah dibaca lebih pasti daripada datanya.
 
 ## Keputusan (final)
-1. **Versi tanpa timpa.** Perubahan isi lapisan (hash berbeda) menjadi versi baru; hasil lama diarsipkan, tidak
-   dihapus. Setiap angka dapat dilacak ke lapisan, versi, waktu ambil, metode, ambang, dan status verifikasi.
+1. **Versi tanpa timpa.** Perubahan isi lapisan (hash berbeda) menjadi versi baru; hasil lama diarsipkan. Admin boleh
+   **menghapus hasil permanen** (diubah 2026-11-29; bukan yang sedang terbit atau dihitung), sehingga angka yang pernah
+   tampil tidak selalu dapat dilacak lagi. Setiap angka dapat dilacak ke lapisan, versi, waktu ambil, metode, ambang, dan status verifikasi.
 2. **Draf → terverifikasi.** Semua hasil baru berstatus draf sampai diverifikasi admin. Kategori lapisan juga usulan
    sampai diverifikasi.
 3. **Publik hanya melihat data terverifikasi.** Hasil juga ditarik bila pengaturan lapisannya berubah (diarsipkan) atau

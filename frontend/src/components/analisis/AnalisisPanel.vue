@@ -10,9 +10,9 @@
 
     <UiCard v-if="!store.banding" title="Analisis">
       <div class="space-y-3">
-        <div role="group" aria-label="Jenis analisis" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-bontang-ink border border-bontang-line">
+        <div v-if="jenisAda.length > 1" role="group" aria-label="Jenis analisis" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-bontang-ink border border-bontang-line">
           <button
-            v-for="j in JENIS"
+            v-for="j in jenisAda"
             :key="j.id"
             type="button"
             :aria-pressed="store.jenis === j.id"
@@ -35,14 +35,16 @@
           </label>
           <label class="block space-y-1">
             <span class="text-small font-semibold text-bontang-muted">Bahaya</span>
-            <select :value="store.pilihan ?? ''" class="isian" data-uji="pilih-bahaya" @change="store.pilih(Number($event.target.value) || null)">
-              <option value="">Pilih lapisan bahaya…</option>
+            <select :value="store.pilihan ?? ''" class="isian disabled:opacity-60" data-uji="pilih-bahaya" :disabled="!kelompok.length" @change="store.pilih(Number($event.target.value) || null)">
+              <option value="">{{ kelompok.length ? 'Pilih hasil analisis…' : 'Belum ada hasil analisis' }}</option>
               <optgroup v-for="g in kelompok" :key="g.judul" :label="g.judul">
                 <option v-for="p in g.isi" :key="p.id" :value="p.id">{{ labelProses(p) }}</option>
               </optgroup>
             </select>
           </label>
-          <fieldset class="space-y-1">
+          <details>
+            <summary class="cursor-pointer text-small font-semibold text-bontang-muted">Pengaturan lanjutan{{ store.ambang === '10' ? '' : ` (ambang ${store.ambang}%)` }}</summary>
+            <fieldset class="space-y-1 pt-1">
             <legend class="text-small font-semibold text-bontang-muted">Ambang tapak tertutup</legend>
             <div class="grid grid-cols-4 gap-1">
               <label v-for="a in AMBANG" :key="a" class="relative cursor-pointer">
@@ -50,25 +52,26 @@
                 <span class="block rounded-md border border-bontang-edge py-1 text-center text-small peer-checked:border-bontang-accent peer-checked:bg-bontang-accent peer-checked:text-bontang-accent-ink peer-focus-visible:ring-2 peer-focus-visible:ring-bontang-accent">{{ a }}%</span>
               </label>
             </div>
-          </fieldset>
-          <p v-if="!kelompok.length && !store.galatDaftar" class="text-small text-bontang-muted">Belum ada hasil analisis terverifikasi.</p>
+            </fieldset>
+          </details>
+          <p v-if="!kelompok.length && !store.galatDaftar" class="text-small text-bontang-muted">Belum ada hasil analisis terverifikasi. {{ CARA_MENGISI }}</p>
         </template>
 
         <template v-else>
           <label class="block space-y-1">
             <span class="text-small font-semibold text-bontang-muted">{{ store.jenis === 'deret_kejadian' ? 'Deret kejadian banjir' : 'Profil multi-bahaya' }}</span>
-            <select :value="store.pilihan ?? ''" class="isian" data-uji="pilih-gabungan" @change="store.pilih(Number($event.target.value) || null)">
-              <option value="">Pilih hasil gabungan…</option>
+            <select :value="store.pilihan ?? ''" class="isian disabled:opacity-60" data-uji="pilih-gabungan" :disabled="!daftarGabungan.length" @change="store.pilih(Number($event.target.value) || null)">
+              <option value="">{{ daftarGabungan.length ? 'Pilih hasil gabungan…' : 'Belum ada hasil gabungan' }}</option>
               <option v-for="g in daftarGabungan" :key="g.id" :value="g.id">{{ labelGabungan(g) }}</option>
             </select>
           </label>
-          <p v-if="!daftarGabungan.length && !store.galatDaftar" class="text-small text-bontang-muted">Belum ada hasil gabungan terverifikasi.</p>
+          <p v-if="!daftarGabungan.length && !store.galatDaftar" class="text-small text-bontang-muted">Belum ada hasil gabungan terverifikasi. {{ CARA_MENGISI }}</p>
         </template>
       </div>
     </UiCard>
 
     <p role="status" class="sr-only">{{ statusSingkat }}</p>
-    <section v-if="store.pilihan && !store.banding" :aria-busy="store.muat" class="rounded-2xl border border-bontang-line bg-bontang-panel p-3 space-y-3">
+    <section v-if="store.pilihan && !store.banding" :aria-busy="store.muat" data-uji="hasil" class="rounded-2xl border border-bontang-line bg-bontang-panel p-3 space-y-3">
       <p v-if="store.muat && !store.hasil" class="text-bontang-muted">Memuat hasil…</p>
       <p v-if="store.galat" role="alert" class="text-small text-bontang-danger">{{ store.galat }}</p>
 
@@ -101,6 +104,7 @@
             </ul>
           </section>
 
+          <CatatanTileMati />
           <HasilProses v-if="store.jenis === 'bahaya'" :hasil="hasil" />
           <HasilGabungan v-else :hasil="hasil" />
 
@@ -121,10 +125,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminPanel from './AdminPanel.vue';
 import HasilGabungan from './HasilGabungan.vue';
 import HasilProses from './HasilProses.vue';
+import CatatanTileMati from './CatatanTileMati.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import { useAnalisisStore } from '@/stores/analisisStore';
 import { useThemeStore } from '@/stores/themeStore';
-import { AMBANG, SEDANG_DIPERBARUI, kelompokBahaya, periodeTeks, statusPilihan, waktuWita } from '@/utils/analisis';
+import { AMBANG, GABUNGAN_AKTIF, SEDANG_DIPERBARUI, kelompokBahaya, periodeTeks, statusPilihan, waktuWita } from '@/utils/analisis';
 import { getMapColors } from '@/utils/mapColors';
 
 const props = defineProps({ aktif: { type: Boolean, default: false } });
@@ -132,12 +137,15 @@ const store = useAnalisisStore();
 const themeStore = useThemeStore();
 const adminDibuka = ref(false);
 
+const CARA_MENGISI = 'Admin: buka Mode admin, tekan Hitung, lalu Terbitkan.';
 const JENIS = [
   { id: 'bahaya', label: 'Satu bahaya' },
   { id: 'deret_kejadian', label: 'Deret banjir' },
   { id: 'multi_bahaya', label: 'Multi-bahaya' }
 ];
 
+// Deret dan multi-bahaya hanya ditawarkan bila hasilnya ada (admin selalu).
+const jenisAda = computed(() => JENIS.filter((j) => j.id === 'bahaya' || (GABUNGAN_AKTIF && (store.admin || store.gabungan.some((g) => g.jenis === j.id)))));
 const namaTarget = (p) => p.target ?? (p.judul?.split(' × ')[1] || 'Bangunan 3D');
 const targets = computed(() => [...new Set(['Bangunan 3D', ...store.proses.map(namaTarget)])]);
 const kelompok = computed(() => kelompokBahaya(store.proses.filter((p) => namaTarget(p) === store.target)));

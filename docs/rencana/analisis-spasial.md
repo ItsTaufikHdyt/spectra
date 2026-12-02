@@ -28,7 +28,8 @@ Terakhir diperbarui: 2026-11-27.
   slot simulasi `tilesetStyle`.
 - Tanpa data palsu. Setiap angka harus bisa dilacak ke: lapisan, versi (hash), waktu ambil, metode, ambang, dan status
   verifikasi.
-- Data lama tidak pernah ditimpa. Pembaruan = versi baru. Hasil lama diarsipkan, bukan dihapus.
+- Data lama tidak pernah ditimpa. Pembaruan = versi baru. Hasil lama diarsipkan; **admin boleh menghapusnya permanen**
+  (diubah pemilik 2026-11-29; hasil yang sedang terbit harus ditarik dulu). Versi lapisan tidak dihapus.
 - Semua hasil baru berstatus DRAF sampai diverifikasi admin. Hanya hasil terverifikasi yang tampil untuk umum (panel
   publik, homepage).
 - `raw/` dan `config/registri_id.csv` tetap baca-saja. Rahasia hanya di `.env`.

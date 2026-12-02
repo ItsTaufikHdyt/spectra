@@ -53,7 +53,7 @@ import UiIcon from '@/components/ui/UiIcon.vue';
 import { use3DTiles } from '@/composables/use3DTiles';
 import { filterKelurahan } from '@/utils/search';
 
-const { kelurahanList, flyToKelurahan } = use3DTiles();
+const { kelurahanList, bukaKelurahan } = use3DTiles();
 const query = ref('');
 const open = ref(false);
 const aktif = ref(0);
@@ -67,7 +67,7 @@ const tutup = () => { open.value = false; };
 const tundaTutup = () => setTimeout(tutup, 100);
 const pilih = (k) => {
   if (!k) return;
-  flyToKelurahan(k.slug);
+  bukaKelurahan(k.slug); // memilih kelurahan = permintaan eksplisit: nyalakan lalu terbang
   query.value = '';
   tutup();
 };
