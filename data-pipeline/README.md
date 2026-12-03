@@ -97,9 +97,18 @@ Sumber `raw/ortho/` (baca-saja): orthofoto 5 cm dan DEM 1 m, saat ini hanya Kelu
 ```
 data-pipeline/scripts/ortho/olah_ortho.sh                                   # VRT -> COG -> tile WebP zoom 12-21 (processed/ortho/)
 data-pipeline/.venv/bin/python data-pipeline/db/migrate.py                  # 0015: topografi.kontur
-data-pipeline/.venv/bin/python data-pipeline/scripts/ortho/olah_kontur.py   # DEM -> kontur 1 m -> PostGIS -> tile PNG zoom 16-19
+data-pipeline/.venv/bin/python data-pipeline/scripts/ortho/olah_kontur.py   # DTM -> kontur 1 m -> PostGIS -> tile PNG zoom 16-19
+data-pipeline/scripts/ortho/olah_dem.sh                                     # DTM -> COG (pembacaan nilai) + tile warna elevasi z12-17
+data-pipeline/scripts/ortho/olah_terrain.sh                                 # COG -> terrain quantized-mesh (CTB Docker) processed/terrain/
+data-pipeline/.venv/bin/python data-pipeline/db/migrate.py                  # 0016: topografi.dasar_bangunan
+data-pipeline/.venv/bin/python data-pipeline/scripts/ortho/dasar_dtm.py     # z dasar DTM per bangunan (p10 tapak)
+data-pipeline/.venv/bin/python data-pipeline/scripts/citygml/ekspor.py --slug api_api --dasar-dtm   # -> api_api_dtm.city.jsonl
+data-pipeline/.venv/bin/python data-pipeline/scripts/citygml/buat_tile.py --slug api_api_dtm        # -> processed/3dtiles/api_api_dtm/
+python3 data-pipeline/scripts/04_build_master.py --sync                     # varian *_dtm disalin, tidak masuk master
 ```
-Rincian, ukuran, dan penyajian: `processed/ortho/README.md`, `processed/kontur/README.md`. Frontend memuatnya dari `/lapisan-dasar/…`
+DTM dikonfirmasi pemilik data; datum tinggi, sumber, tahun, lisensi belum dicatat. Varian `_dtm`: geometri basis data tidak diubah,
+bangunan hanya digeser tegak di ekspor.
+Rincian, ukuran, dan penyajian: README di `processed/{ortho,kontur,dem,terrain}/`. Frontend memuatnya dari `/lapisan-dasar/…`
 (middleware Vite, tanpa salinan ke `public/`).
 
 ## Baseline hash (reports/)
