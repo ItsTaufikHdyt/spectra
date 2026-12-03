@@ -26,8 +26,8 @@ Catatan teknis:
     Root master tidak punya konten; Cesium hanya menelusuri anaknya bila SSE root
     melebihi batas. Error kecil membuat seluruh kota "hilang" saat kamera menjauh.
   * Root tileset ke-15 kelurahan TIDAK punya konten (refine REPLACE); Cesium baru memuat anaknya
-    bila SSE root > maximumScreenSpaceError, jadi dari jauh bangunan tidak dirender. Frontend
-    menampilkan kotak ikhtisar per kelurahan (use3DTiles.js: buildKelurahanOverview). Perbaikan
+    bila SSE root > maximumScreenSpaceError, jadi dari jauh bangunan tidak dirender (frontend tidak
+    menggambar penanda pengganti; kotak ikhtisar dihapus 2026-12-03). Perbaikan
     permanen (direncanakan) ada di tahap tyler, bukan di skrip ini: mesh kasar per kelurahan sebagai
     root.content (< 1-2 MB), lalu jalankan ulang skrip ini (+ --sync).
   * Tile yang kontennya tileset eksternal SELALU ditelusuri Cesium, jadi refine pada
