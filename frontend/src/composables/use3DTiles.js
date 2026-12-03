@@ -44,12 +44,10 @@ export const TILESET_OPTIONS = Object.freeze({
   skipLevelOfDetail: true
 });
 
-// Ikhtisar kelurahan (LOD kasar sisi klien) — lihat buildKelurahanOverview().
-const OVERVIEW_ID_PREFIX = 'ikhtisar-kelurahan:';
 // Warna mengikuti tema (utils/mapColors.js); sorotan fitur diatur oleh composables/tilesetStyle.js.
 const themeColors = () => getMapColors(useThemeStore().theme);
 const css = (hex) => Cesium.Color.fromCssColorString(hex);
-// Nominal tinggi layar untuk memperkirakan jarak hilangnya bangunan (piksel).
+// Nominal tinggi layar untuk memperkirakan jarak tampilnya bangunan saat terbang ke kelurahan (piksel).
 const NOMINAL_SCREEN_HEIGHT = 1080;
 
 // Kandidat nama properti metadata (jika suatu saat tile membawa EXT_structural_metadata).
@@ -79,7 +77,6 @@ const loadError = shallowRef(null);
 
 let pickHandler = null; // ScreenSpaceEventHandler — WAJIB di-destroy
 let selectionMarker = null; // entity penanda titik klik
-let overviewSource = null; // CustomDataSource ikhtisar kelurahan (bukan ref)
 const penyimpanTileFailed = new Map(); // slug -> fungsi pelepas listener
 let visibilityScope = null; // effectScope terpisah dari siklus hidup komponen
 let loadingPromise = null;
@@ -191,101 +188,6 @@ const cameraFovy = (v) => {
 const buildingsVisibleWithin = (geometricError, fovy, sse) =>
   (geometricError * NOMINAL_SCREEN_HEIGHT) / (sse * 2 * Math.tan(fovy / 2));
 
-// Muncul sedikit sebelum bangunan hilang (faktor 0,8) agar tidak ada jeda kosong.
-const overviewCondition = (k, fovy, sse) =>
-  new Cesium.DistanceDisplayCondition(buildingsVisibleWithin(k.geometricError, fovy, sse) * 0.8, Number.POSITIVE_INFINITY);
-
-/**
- * LOD kasar sisi klien: kotak region tiap kelurahan + label, hanya tampil saat kamera
- * cukup jauh sehingga bangunan belum dirender (root kelurahan tanpa konten).
- * Sumbernya region di master-tileset.json (hasil ETL), bukan GeoJSON/CityJSON mentah.
- *
- * shortcut: kotak bounding region, bukan footprint nyata; ganti bila ETL sudah
- * membuat konten root kasar (lihat TODO(ETL) di data-pipeline/scripts/04_build_master.py).
- */
-const SELALU = () => new Cesium.DistanceDisplayCondition(0, Number.POSITIVE_INFINITY);
-// Kelurahan mati: kotak selalu tampil sebagai penanda; menyala: hanya saat kamera jauh (bangunan belum dirender).
-const kondisiIkhtisar = (k, fovy, sse) => (statusKel.value[k.slug] === 'tampil' ? overviewCondition(k, fovy, sse) : SELALU());
-const ikhtisarTampil = (k) => statusKel.value[k.slug] !== 'tampil' || k.geometricError > 0;
-
-const buildKelurahanOverview = (v, list) => {
-  const source = new Cesium.CustomDataSource('ikhtisar-kelurahan');
-  const colors = themeColors();
-  const overview = css(colors.overview);
-  const fovy = cameraFovy(v);
-  const sse = currentProfile().tilesetSSE;
-
-  for (const k of list) {
-    const showFar = kondisiIkhtisar(k, fovy, sse);
-    const [w, s, e, n] = k.region;
-    const rect = Cesium.Rectangle.fromRadians(w, s, e, n);
-
-    source.entities.add({
-      id: `${OVERVIEW_ID_PREFIX}${k.slug}`,
-      name: k.name,
-      show: ikhtisarTampil(k),
-      rectangle: {
-        coordinates: rect,
-        height: 0, // tinggi eksplisit: outline tidak didukung pada geometri clamp-to-ground
-        material: overview.withAlpha(0.05),
-        outline: true,
-        outlineColor: overview.withAlpha(0.85),
-        distanceDisplayCondition: showFar
-      },
-      position: Cesium.Cartesian3.fromRadians((w + e) / 2, (s + n) / 2, 0),
-      label: {
-        text: k.name,
-        font: '600 13px "Public Sans", system-ui, sans-serif',
-        fillColor: css(colors.labelFill),
-        outlineColor: css(colors.labelOutline),
-        outlineWidth: 3,
-        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        distanceDisplayCondition: showFar
-      }
-    });
-  }
-  return source;
-};
-
-/** Hitung ulang jarak tampil kotak ikhtisar saat Mode tampilan (SSE tileset) berubah. */
-const refreshOverviewThresholds = (v, list) => {
-  if (!overviewSource) return;
-  const fovy = cameraFovy(v);
-  const sse = currentProfile().tilesetSSE;
-  const bySlug = new Map(list.map((k) => [k.slug, k]));
-  for (const entity of overviewSource.entities.values) {
-    const k = bySlug.get(String(entity.id).slice(OVERVIEW_ID_PREFIX.length));
-    if (!k) continue;
-    const cond = kondisiIkhtisar(k, fovy, sse);
-    entity.show = ikhtisarTampil(k);
-    entity.rectangle.distanceDisplayCondition = cond;
-    entity.label.distanceDisplayCondition = cond;
-  }
-};
-
-/** Terapkan warna tema aktif pada kotak ikhtisar yang sudah ada (ganti tema tanpa membangun ulang). */
-const restyleOverview = () => {
-  if (!overviewSource) return;
-  const colors = themeColors();
-  const overview = css(colors.overview);
-  for (const entity of overviewSource.entities.values) {
-    entity.rectangle.material = overview.withAlpha(0.05);
-    entity.rectangle.outlineColor = overview.withAlpha(0.85);
-    entity.label.fillColor = css(colors.labelFill);
-    entity.label.outlineColor = css(colors.labelOutline);
-  }
-  requestRender();
-};
-
-/** Slug kelurahan bila objek pick adalah entity ikhtisar; selain itu null. */
-const overviewSlugOf = (picked) => {
-  const id = picked?.id?.id;
-  return typeof id === 'string' && id.startsWith(OVERVIEW_ID_PREFIX)
-    ? id.slice(OVERVIEW_ID_PREFIX.length)
-    : null;
-};
-
 const round = (n, digits) => Number(n.toFixed(digits));
 
 /** Keluarkan tileset dari scene dan destroy() agar memori GPU bebas (bukan sekadar show=false). */
@@ -324,9 +226,6 @@ const releaseResources = () => {
   for (const lepas of penyimpanTileFailed.values()) lepas();
   penyimpanTileFailed.clear();
 
-  if (overviewSource && isViewerAlive()) viewer.value.dataSources.remove(overviewSource, true);
-  overviewSource = null;
-
   for (const ts of tilesets.values()) lepasTileset(ts);
   tilesets.clear();
   statusKel.value = {};
@@ -362,25 +261,17 @@ export function use3DTiles() {
           if (!obj) clearSelectionVisuals();
         }
       );
-      watch(() => themeStore.theme, restyleOverview);
       watch(
         () => settingsStore.level,
         () => {
           for (const ts of tilesets.values()) if (!ts.isDestroyed()) ts.maximumScreenSpaceError = currentProfile().tilesetSSE;
-          if (isViewerAlive()) refreshOverviewThresholds(viewer.value, kelurahanList.value);
           requestRender();
         }
       );
-      // Status kelurahan berubah -> kotak ikhtisar menyesuaikan.
-      watch(statusKel, () => {
-        if (isViewerAlive()) refreshOverviewThresholds(viewer.value, kelurahanList.value);
-        requestRender();
-      });
       watch(
         () => mapStore.is3DTilesActive,
         (isActive) => {
           for (const ts of tilesets.values()) if (!ts.isDestroyed()) ts.show = isActive; // show=false menghentikan traversal & request tile
-          if (overviewSource) overviewSource.show = isActive;
           requestRender();
           if (!isActive) {
             clearSelectionVisuals();
@@ -392,8 +283,8 @@ export function use3DTiles() {
   };
 
   /**
-   * Baca master-tileset.json HANYA untuk daftar kelurahan (tanpa menambahkan tileset ke scene) dan pasang
-   * kotak ikhtisar. Idempoten dan aman terhadap unmount di tengah pemuatan.
+   * Baca master-tileset.json HANYA untuk daftar kelurahan (tanpa menambahkan apa pun ke scene: kelurahan yang
+   * belum dimuat tidak punya penanda di peta, cukup keterangan di panel). Idempoten dan aman terhadap unmount di tengah pemuatan.
    * @returns {Promise<Array>} daftar kelurahan ([] bila gagal; loadError terisi)
    */
   const muatDaftar = async (url = MASTER_TILESET_URL) => {
@@ -412,12 +303,6 @@ export function use3DTiles() {
         if (!list.length) throw new Error('Daftar kelurahan kosong');
         kelurahanList.value = list;
         startVisibilitySync();
-
-        overviewSource = buildKelurahanOverview(v, list);
-        overviewSource.show = mapStore.is3DTilesActive;
-        await v.dataSources.add(overviewSource);
-        requestRender();
-        if (generation !== loadGeneration) return [];
 
         console.log(`[use3DTiles] Daftar kelurahan dibaca (${list.length}); bangunan belum dimuat`);
         return list;
@@ -563,14 +448,6 @@ export function use3DTiles() {
 
     const picked = scene.pick(movement.position);
 
-    // Klik kotak ikhtisar kelurahan (kamera jauh) -> terbang ke kelurahan tersebut.
-    const overviewSlug = overviewSlugOf(picked);
-    if (overviewSlug) {
-      objectStore.clearSelection();
-      bukaKelurahan(overviewSlug);
-      return;
-    }
-
     // Fitur layer geoportal (useRemoteLayers) -> atributnya tampil di panel info yang sama.
     const remote = describeRemotePick(picked, remoteLayerStore);
     if (remote) {
@@ -668,7 +545,7 @@ export function use3DTiles() {
       (minH + maxH) / 2
     );
     // Jarak "muat seluruh kelurahan" sering melebihi ambang render bangunan (root tanpa
-    // konten), sehingga yang tampil hanya kotak ikhtisar. Batasi agar bangunan ikut dimuat.
+    // konten), sehingga bangunan belum tampil. Batasi agar bangunan ikut dimuat.
     let range = 0;
     if (item.geometricError > 0) {
       const fovy = cameraFovy(viewer.value);
@@ -681,7 +558,7 @@ export function use3DTiles() {
 
   const zoomToBontangKuala = (options) => flyToKelurahan('bontang_kuala', options);
 
-  /** Nyalakan kelurahan lalu terbangkan kamera ke sana (tautan ?kelurahan=, pencarian, klik kotak ikhtisar). */
+  /** Nyalakan kelurahan lalu terbangkan kamera ke sana (tautan ?kelurahan=, pencarian, tombol fokus Aset 3D). */
   const bukaKelurahan = (slug, options) => {
     nyalakan(slug);
     flyToKelurahan(slug, options);

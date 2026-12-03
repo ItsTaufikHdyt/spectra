@@ -51,7 +51,6 @@ export function useLegend() {
         type: 'categorical',
         items: [
           { label: 'Bangunan 3D (LOD2)', color: colors.value.building, shape: 'fill' },
-          { label: 'Kelurahan, saat kamera jauh', color: colors.value.overview, shape: 'outline' },
           { label: 'Titik terpilih', color: colors.value.selection, shape: 'dot' }
         ]
       }

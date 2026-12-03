@@ -7,7 +7,7 @@ import { getMapColors } from '@/utils/mapColors';
 
 /**
  * Efek tema pada peta Cesium: warna dasar globe/latar, dan gaya tileset (lewat penyusun style).
- * Warna garis vektor dan kotak ikhtisar ditangani modul pemiliknya (useVectorLayers, use3DTiles);
+ * Warna garis vektor dan bangunan ditangani modul pemiliknya (useVectorLayers, use3DTiles);
  * basemap oleh useLayers. Penerapan ke DOM ada di stores/themeStore.js.
  * Aman dipanggil ulang; `releaseTheme()` melepas watcher (idempoten).
  */
