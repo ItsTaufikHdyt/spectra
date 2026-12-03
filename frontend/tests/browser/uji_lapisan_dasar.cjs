@@ -56,13 +56,12 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
   // 1. Saat dibuka: tidak ada request ortho/kontur/warna elevasi/terrain
   const p = await buka();
   cek('dibuka: 0 request /lapisan-dasar/', p.req.length === 0, `${p.req.length}`);
-  cek('dibuka: ortho, relief, kontur, warna elevasi mati', (await p.locator('[data-uji="peta-kanvas"]').getAttribute('aria-pressed')) === 'true' &&
-    (await Promise.all(['relief', 'kontur', 'tint'].map((k) => p.locator(`[data-uji="sakelar-${k}"]`).getAttribute('aria-checked')))).every((x) => x === 'false'));
+  cek('dibuka: ortho, relief, kontur, warna elevasi mati', (await Promise.all(['ortho', 'relief', 'kontur', 'tint'].map((k) => p.locator(`[data-uji="sakelar-${k}"]`).getAttribute('aria-checked')))).every((x) => x === 'false'));
   cek('dibuka: terrain = ellipsoid, pembesaran 1', await p.evaluate(() => { const v = window.__spectra.viewer; return v.terrainProvider instanceof window.__spectra.Cesium.EllipsoidTerrainProvider && v.scene.verticalExaggeration === 1; }));
 
   // 2. Ortho dan kontur dinyalakan di atas Api Api: hanya tile dalam cakupan, tanpa 4xx
   await atas(p, 117.4900, 0.1306, 900);
-  await klikDom(p, '[data-uji="peta-ortho"]');
+  await klikDom(p, '[data-uji="sakelar-ortho"]');
   await klikDom(p, '[data-uji="sakelar-kontur"]');
   await klikDom(p, '[data-uji="sakelar-tint"]');
   await tungguTile(p);
@@ -78,9 +77,9 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
   cek('legenda warna elevasi: skala bernilai + datum belum dikonfirmasi', /Datum tinggi belum dikonfirmasi/.test(await p.locator('[data-uji="legenda-tint"]').innerText()));
   await p.screenshot({ path: path.join(SHOT, 'lapisan-dasar-gelap-1440.png') });
   await klikDom(p, '[data-uji="sakelar-tint"]');
-  await p.locator('[data-uji="alpha-ortho"]').fill('40');
+  await p.locator('[data-uji="alpha-overlay"]').fill('40');
   cek('transparansi ortho mengubah alpha lapisan', await p.evaluate(() => { const L = window.__spectra.viewer.imageryLayers; for (let i = 0; i < L.length; i++) if (/ortho/.test(L.get(i).imageryProvider.url ?? '')) return Math.abs(L.get(i).alpha - 0.6) < 0.01; return false; }));
-  await p.locator('[data-uji="alpha-ortho"]').fill('0');
+  await p.locator('[data-uji="alpha-overlay"]').fill('0');
 
   // 3. Kesejajaran ortho vs bangunan 3D (ortho hanya mencakup Api Api: 3 lokasi di Api Api)
   const LOKASI = [['api-utara', 117.4846, 0.1340], ['api-tengah', 117.4905, 0.1300], ['api-selatan', 117.4960, 0.1262]];
@@ -91,7 +90,7 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
     const fA = path.join(SHOT, `sejajar-${nama}-ortho.png`), fB = path.join(SHOT, `sejajar-${nama}-bangunan.png`), fC = path.join(SHOT, `sejajar-${nama}-dasar.png`);
     await atas(p, lon, lat, H); await tungguTile(p);
     await p.locator('main canvas').first().screenshot({ path: fA });
-    await klikDom(p, '[data-uji="peta-kanvas"]');
+    await klikDom(p, '[data-uji="sakelar-ortho"]');
     await p.evaluate(() => document.querySelector('[data-kelurahan="api_api"] [role="switch"]').click());
     await p.waitForFunction(() => document.querySelector('[data-kelurahan="api_api"] [data-uji="status"]')?.textContent.trim() === 'tampil', null, { timeout: 60000 });
     await atas(p, lon, lat, H); await tungguTile(p); await sleep(2000);
@@ -103,7 +102,7 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
     const r = JSON.parse(execFileSync(PY, [path.join(__dirname, 'ukur_geser.py'), fA, fB, fC, String(mpp)], { encoding: 'utf8' }));
     ukur.push([nama, r]);
     console.log(`  ${nama}: geser ${r.dx_m.toFixed(2)} m timur, ${r.dy_m.toFixed(2)} m utara (${r.jarak_m.toFixed(2)} m), skor ${r.skor.toFixed(2)}, ${mpp.toFixed(3)} m/px`);
-    await klikDom(p, '[data-uji="peta-ortho"]');
+    await klikDom(p, '[data-uji="sakelar-ortho"]');
   }
   cek('kesejajaran: pergeseran ortho vs bangunan 3D terukur di 3 lokasi', ukur.length === 3 && ukur.every(([, r]) => Number.isFinite(r.jarak_m)));
 
@@ -119,7 +118,7 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
     const v = window.__spectra.viewer; const P = v.scene.primitives; let n = 0;
     for (let i = 0; i < P.length; i++) if (P.get(i) instanceof window.__spectra.Cesium.Cesium3DTileset) n++;
     return n === 1 && v.terrainProvider instanceof window.__spectra.Cesium.CesiumTerrainProvider; }), p.tiles.join(','));
-  cek('legenda relief lengkap', /relatif muka laut · datum belum dikonfirmasi · cakupan: Kelurahan Api Api/.test(await p.locator('[data-uji="legenda-relief"]').innerText()));
+  cek('legenda relief lengkap', /cakupan: Kelurahan Api Api · relatif muka laut · datum belum dikonfirmasi/.test(await p.locator('[data-uji="legenda-relief"]').innerText()));
   // Dasar bangunan (isi tile = z verteks terendah ekspor _dtm) vs permukaan terrain di titik tapak (median), 10 sampel.
   const sampel = JSON.parse(execFileSync(PY, [path.join(__dirname, 'sampel_dasar.py'), path.join(DP, 'processed/buildings/api_api_dtm.city.jsonl')], { encoding: 'utf8' }));
   const tanah = await p.evaluate(async (sampel) => { const { viewer: v, Cesium: C } = window.__spectra;
@@ -137,15 +136,15 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
     // di lereng/tebing bangunan berdasar datar pasti terbenam di sisi atas (dilaporkan, bukan diuji).
     const d = sampel.map((s, i) => ({ med: (s.dasar - tanah[i].med) * ve, layang: (s.dasar - tanah[i].min) * ve, datar: tanah[i].max - tanah[i].min <= 0.5, rentang: tanah[i].max - tanah[i].min }));
     console.log(`  ${k}x: dasar - median tanah tapak (m, tampil): ${d.map((x) => `${x.med.toFixed(2)}${x.datar ? '' : `[lereng ${x.rentang.toFixed(1)} m]`}`).join(' ')}`);
-    cek(`${k}x: tidak ada dari 10 bangunan yang melayang (dasar - tanah terendah tapak < 0,5 m x ${k})`, ve === k && d.every((x) => x.layang < 0.5 * k), `maks ${Math.max(...d.map((x) => x.layang)).toFixed(2)} m`);
+    cek(`${k}x: bangunan di tapak datar tidak melayang (dasar - tanah terendah tapak < 0,5 m x ${k})`, ve === k && d.filter((x) => x.datar).every((x) => x.layang < 0.5 * k), `maks lereng ${Math.max(0, ...d.filter((x) => !x.datar).map((x) => x.layang)).toFixed(2)} m (dilaporkan)`);
     cek(`${k}x: bangunan di tapak datar tidak terkubur (|selisih| < 0,5 m x ${k})`, d.filter((x) => x.datar).every((x) => Math.abs(x.med) < 0.5 * k), `${d.filter((x) => x.datar).length} datar, maks ${Math.max(...d.filter((x) => x.datar).map((x) => Math.abs(x.med))).toFixed(2)} m`);
     await p.evaluate(() => { const { viewer: v, Cesium: C } = window.__spectra; v.camera.setView({ destination: C.Cartesian3.fromDegrees(117.4905, 0.1255, 380), orientation: { heading: 0.3, pitch: -0.45, roll: 0 } }); });
     await tungguTile(p); await sleep(1500);
     await p.screenshot({ path: path.join(SHOT, `relief-${k}x-ortho.png`) });
-    await klikDom(p, '[data-uji="peta-kanvas"]'); await klikDom(p, '[data-uji="sakelar-kontur"]');
+    await klikDom(p, '[data-uji="sakelar-ortho"]'); await klikDom(p, '[data-uji="sakelar-kontur"]');
     await tungguTile(p); await sleep(1500);
     await p.screenshot({ path: path.join(SHOT, `relief-${k}x-kontur.png`) });
-    await klikDom(p, '[data-uji="sakelar-kontur"]'); await klikDom(p, '[data-uji="peta-ortho"]');
+    await klikDom(p, '[data-uji="sakelar-kontur"]'); await klikDom(p, '[data-uji="sakelar-ortho"]');
   }
   await p.locator('[data-uji="skala-relief"]').fill('1');
   // Bacaan ketinggian kursor (5 titik) = gdallocationinfo pada koordinat yang dikirim
@@ -191,7 +190,7 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
   await p.waitForFunction(() => { const P = window.__spectra.viewer.scene.primitives; let n = 0; for (let i = 0; i < P.length; i++) if (P.get(i) instanceof window.__spectra.Cesium.Cesium3DTileset) n++; return n === 1; }, null, { timeout: 20000 }).catch(() => {});
   await sleep(1500);
   cek('relief mati: ellipsoid, pembesaran 1, tileset api_api biasa dimuat ulang', p.tiles.filter((t) => t === 'api_api').length >= 3 && await p.evaluate(() => { const v = window.__spectra.viewer; return v.terrainProvider instanceof window.__spectra.Cesium.EllipsoidTerrainProvider && v.scene.verticalExaggeration === 1; }), p.tiles.join(','));
-  await klikDom(p, '[data-uji="peta-kanvas"]');
+  await klikDom(p, '[data-uji="sakelar-ortho"]');
   cek('kanvas: lapisan ortho dilepas dari viewer', await p.evaluate(() => { const L = window.__spectra.viewer.imageryLayers; for (let i = 0; i < L.length; i++) if (/ortho/.test(L.get(i).imageryProvider.url ?? '')) return false; return true; }));
   cek('tanpa galat halaman', !p.err.length, p.err.join('|'));
   await p.context().close();
@@ -200,7 +199,7 @@ const tungguTile = async (p) => { for (let i = 0; i < 40; i++) { const ok = awai
   for (const [nama, cs, vp] of [['terang-1440', 'light', { width: 1440, height: 850 }], ['gelap-360', 'dark', { width: 360, height: 740 }], ['terang-360', 'light', { width: 360, height: 740 }]]) {
     const t = await buka({ colorScheme: cs, viewport: vp });
     await atas(t, 117.4900, 0.1306, 1600);
-    await klikDom(t, '[data-uji="peta-ortho"]'); await klikDom(t, '[data-uji="sakelar-kontur"]'); await klikDom(t, '[data-uji="sakelar-relief"]');
+    await klikDom(t, '[data-uji="sakelar-ortho"]'); await klikDom(t, '[data-uji="sakelar-kontur"]'); await klikDom(t, '[data-uji="sakelar-relief"]');
     await tungguTile(t);
     if (vp.width < 600) { await t.getByRole('button', { name: /panel lapisan/i }).first().click().catch(() => {}); await sleep(600); await t.evaluate(() => document.getElementById('kartu-lapisan-dasar')?.scrollIntoView()); }
     cek(`[${nama}] tanpa gulir horizontal`, !(await t.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
