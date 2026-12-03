@@ -49,3 +49,6 @@ Uji menulis tangkapan layar ke `frontend/tests/browser/hasil/` (di-ignore git; b
 `uji_tema.cjs` juga menguji panel Analisis di kedua tema dengan API palsu. `uji_analisis_mock.cjs` (ikut `test:browser`, tanpa backend) menguji muat ulang kartu bangunan, banding, pesan status admin, label gabungan usang, dan pengumuman pembaca layar.
 
 `uji_tata_letak.cjs` juga menjaga render: 0 frame saat diam di pose pemicu, `timeSinceMoved` berjalan, dan jumlah tile di 3 pose sama dengan baseline tanpa `stabilkanKamera.js` (baseline memakai `page.route`, hanya di dev server).
+
+## Lapisan dasar (orthofoto, kontur)
+`uji_lapisan_dasar.cjs` (19 uji; butuh `./dev.sh` dan `data-pipeline/processed/{ortho,kontur}/tiles`): 0 request saat dibuka, tile hanya di dalam `cakupan.json`, tanpa 4xx, legenda dan kredit, transparansi, kesejajaran ortho vs bangunan 3D di tiga titik Api Api (`ukur_geser.py`, venv data-pipeline: korelasi tepi tangkapan layar tampak atas), FPS diam 0 dan FPS memutar dengan/tanpa ortho (Hemat, Seimbang), tema terang dan 360 px.
