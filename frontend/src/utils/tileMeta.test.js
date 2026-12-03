@@ -31,3 +31,7 @@ test('readFeatureProperties aman bila konten tanpa property table', () => {
   const feature = { getPropertyIds: () => { throw new Error('tanpa property table'); }, getProperty: () => 1 };
   assert.deepEqual(readFeatureProperties(feature), {});
 });
+
+test('parseContentUrl: varian _dtm dipetakan ke slug kelurahan asli', () => {
+  assert.deepEqual(parseContentUrl('/tiles/api_api_dtm/t/1/0/0.glb'), { slug: 'api_api', tile: 't/1/0/0' });
+});

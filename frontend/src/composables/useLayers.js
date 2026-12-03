@@ -53,7 +53,7 @@ const ensure = (id) => {
         viewer.value.imageryLayers.raiseToTop(ref);
         layers.push(ref);
       }
-      naikkanLapisanDasar(); // ortho/kontur tetap di atas peta dasar yang baru dipasang
+      naikkanLapisanDasar(); // ortho/DEM tetap di atas peta dasar yang baru dipasang
       return { layers, def };
     } catch (err) {
       console.warn(`[useLayers] Basemap "${id}" gagal dimuat:`, err.message);

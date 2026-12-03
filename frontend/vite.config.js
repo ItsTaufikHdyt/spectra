@@ -17,15 +17,17 @@ const cesiumMalas = () => ({
   }
 });
 
-// Lapisan dasar lokal (orthofoto, kontur): tile XYZ dilayani LANGSUNG dari data-pipeline/processed/ (ratusan MB, tidak
+// Lapisan dasar lokal (orthofoto, kontur, tint DTM, terrain): tile XYZ dilayani LANGSUNG dari data-pipeline/processed/ (ratusan MB, tidak
 // disalin ke public/ dan tidak ikut build). Tile kosong di dalam cakupan (area tanpa data) dijawab PNG transparan 1x1,
 // bukan 404, agar konsol tidak penuh galat. Produksi: alias web server yang sama + fallback ke kosong.png (lihat README data).
 const LAPISAN_DASAR = {
   '/lapisan-dasar/ortho/': path.resolve(__dirname, '../data-pipeline/processed/ortho/tiles'),
-  '/lapisan-dasar/kontur/': path.resolve(__dirname, '../data-pipeline/processed/kontur/tiles')
+  '/lapisan-dasar/kontur/': path.resolve(__dirname, '../data-pipeline/processed/kontur/tiles'),
+  '/lapisan-dasar/dem/': path.resolve(__dirname, '../data-pipeline/processed/dem/tiles'),
+  '/lapisan-dasar/terrain/': path.resolve(__dirname, '../data-pipeline/processed/terrain')
 };
 const PNG_KOSONG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
-const JENIS = { '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' };
+const JENIS = { '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.terrain': 'application/vnd.quantized-mesh' };
 const lapisanDasarLokal = () => ({
   name: 'lapisan-dasar-lokal',
   configureServer(server) {
@@ -39,7 +41,8 @@ const lapisanDasarLokal = () => ({
       const ext = path.extname(berkas);
       res.setHeader('Cache-Control', ext === '.json' ? 'no-cache' : 'public, max-age=86400');
       fs.readFile(berkas, (err, isi) => {
-        if (err && ext === '.json') { res.statusCode = 404; return res.end(); }
+        if (err && ext !== '.webp' && ext !== '.png') { res.statusCode = 404; return res.end(); } // json/terrain: 404, imagery: PNG kosong
+        if (ext === '.terrain') res.setHeader('Content-Encoding', 'gzip'); // ctb-tile -C menulis tile ter-gzip
         res.setHeader('Content-Type', err ? 'image/png' : JENIS[ext] || 'application/octet-stream');
         res.end(err ? PNG_KOSONG : isi);
       });

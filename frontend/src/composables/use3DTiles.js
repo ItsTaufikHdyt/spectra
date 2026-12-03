@@ -62,6 +62,11 @@ const ID_KEYS = ['id', 'gml_id', 'gmlId', 'identifier', 'objectid'];
 // ---------------------------------------------------------------------------
 /** slug -> Cesium3DTileset yang sedang ada di scene (Map biasa, BUKAN reaktif). */
 const tilesets = new Map();
+// Kelurahan yang punya varian bangunan di atas DTM (/tiles/<slug>_dtm/, data-pipeline ekspor.py --dasar-dtm).
+// shortcut: daftar tetap, ganti dengan daftar dari master/cakupan bila DTM kelurahan lain ditambahkan.
+export const VARIAN_DTM = new Set(['api_api']);
+let pakaiDtm = false; // Relief 3D menyala: varian _dtm dipakai (direset saat tileset dilepas semua)
+const urlTileset = (slug) => `/tiles/${slug}${pakaiDtm && VARIAN_DTM.has(slug) ? '_dtm' : ''}/tileset.json`;
 /** slug -> 'memuat' | 'tampil' | 'galat'; slug yang tidak ada = mati. Selalu diganti utuh agar reaktif. */
 const statusKel = shallowRef({});
 const galatKel = shallowRef({});
@@ -307,6 +312,7 @@ const teardownTilePicking = () => {
  */
 const releaseResources = () => {
   loadGeneration++; // batalkan load yang sedang berjalan
+  pakaiDtm = false; // relief ikut direset saat viewer dilepas
   teardownTilePicking();
   clearSelectionVisuals();
   detachTileset(); // lepas referensi tileset di penyusun style sebelum tileset dihancurkan
@@ -440,7 +446,7 @@ export function use3DTiles() {
     setStatus(slug, 'memuat');
     galatKel.value = { ...galatKel.value, [slug]: undefined };
     try {
-      const ts = await Cesium.Cesium3DTileset.fromUrl(`/tiles/${slug}/tileset.json`, {
+      const ts = await Cesium.Cesium3DTileset.fromUrl(urlTileset(slug), {
         ...TILESET_OPTIONS,
         maximumScreenSpaceError: currentProfile().tilesetSSE
       });
@@ -485,6 +491,40 @@ export function use3DTiles() {
       objectStore.clearSelection();
     }
     requestRender();
+  };
+
+  /**
+   * Relief 3D menyala/mati: kelurahan ber-varian yang sedang tampil ditukar ke /tiles/<slug>_dtm/ (atau kembali).
+   * Tileset lama dilepas setelah yang baru memuat tile awal, agar tidak berkedip kosong.
+   */
+  const aturVarianDtm = async (aktif) => {
+    if (pakaiDtm === aktif) return;
+    pakaiDtm = aktif;
+    for (const slug of VARIAN_DTM) {
+      const lama = tilesets.get(slug);
+      if (!lama || !isViewerAlive()) continue;
+      const v = viewer.value;
+      let ts;
+      try {
+        ts = await Cesium.Cesium3DTileset.fromUrl(urlTileset(slug), { ...TILESET_OPTIONS, maximumScreenSpaceError: currentProfile().tilesetSSE });
+      } catch (err) {
+        console.warn(`[use3DTiles] Varian ${slug} gagal dimuat:`, err.message);
+        continue;
+      }
+      if (v.isDestroyed() || tilesets.get(slug) !== lama || pakaiDtm !== aktif) { ts.destroy(); continue; }
+      v.scene.primitives.add(ts);
+      ts.show = mapStore.is3DTilesActive;
+      attachTileset(ts, themeStore.theme);
+      await new Promise((ok) => { const lepas = ts.initialTilesLoaded.addEventListener(() => { lepas(); ok(); }); setTimeout(ok, 5000); requestRender(); });
+      if (v.isDestroyed() || tilesets.get(slug) !== lama) { detachTileset(ts); lepasTileset(ts); continue; }
+      detachTileset(lama);
+      penyimpanTileFailed.get(slug)?.();
+      penyimpanTileFailed.set(slug, ts.tileFailed.addEventListener((e) => console.warn('[use3DTiles] Tile gagal dimuat:', e.url, e.message)));
+      lepasTileset(lama);
+      tilesets.set(slug, ts);
+      if (objectStore.selectedObject?.identity?.kelurahan === slugToName(slug)) { clearSelectionVisuals(); objectStore.clearSelection(); } // penanda klik ada di ketinggian lama
+      requestRender();
+    }
   };
 
   /** Nyalakan banyak kelurahan bertahap (maks. 3 paralel) dengan indikator kemajuan. */
@@ -665,6 +705,7 @@ export function use3DTiles() {
     muatDaftar,
     nyalakan,
     matikan,
+    aturVarianDtm,
     nyalakanSemua,
     matikanSemua,
     nyalakanBanyak,

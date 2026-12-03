@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3 text-body">
     <!-- Peta dasar -->
-    <UiCard title="Peta dasar" collapsible>
+    <UiCard id="kartu-lapisan-dasar" title="Peta dasar" collapsible>
       <div role="group" aria-label="Peta dasar" class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-bontang-ink border border-bontang-line">
         <button
           v-for="b in BASEMAP_CHOICES"
@@ -19,13 +19,12 @@
           {{ b.label }}
         </button>
       </div>
+      <!-- Orthofoto, relief DTM, kontur, warna elevasi lokal (semua mati saat dibuka) -->
+      <div class="mt-4 pt-4 border-t border-bontang-line"><LapisanDasarPanel /></div>
     </UiCard>
 
     <!-- Mode tampilan: Hemat / Seimbang / Kualitas -->
     <UiCard title="Mode tampilan" collapsible><DisplaySettings /></UiCard>
-
-    <!-- Orthofoto dan kontur lokal (mati saat dibuka) -->
-    <UiCard id="kartu-lapisan-dasar" title="Lapisan dasar" collapsible><LapisanDasarPanel /></UiCard>
 
     <!-- Bangunan 3D dimuat per kelurahan (lazy), dinyalakan pengguna -->
     <UiCard id="kartu-aset3d" title="Aset 3D" collapsible><Aset3dPanel /></UiCard>

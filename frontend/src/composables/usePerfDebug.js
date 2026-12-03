@@ -103,7 +103,7 @@ export const setupPerfDebug = (ambilTileset = () => null) => {
   });
   window.__spectraPerf = () => (isAlive() ? snapshot(ambilTileset()) : null);
   // Hanya mode debug: akses langsung untuk eksperimen di konsol (jangan dipakai kode aplikasi).
-  window.__spectra = { viewer: v, get tileset() { return ambilTileset(); } };
+  window.__spectra = { viewer: v, Cesium, get tileset() { return ambilTileset(); } };
   const tileset = ambilTileset();
   if (modes.has('inspector') && tileset && !v.cesium3DTilesInspector) {
     v.extend(Cesium.viewerCesium3DTilesInspectorMixin);

@@ -50,5 +50,5 @@ Uji menulis tangkapan layar ke `frontend/tests/browser/hasil/` (di-ignore git; b
 
 `uji_tata_letak.cjs` juga menjaga render: 0 frame saat diam di pose pemicu, `timeSinceMoved` berjalan, dan jumlah tile di 3 pose sama dengan baseline tanpa `stabilkanKamera.js` (baseline memakai `page.route`, hanya di dev server).
 
-## Lapisan dasar (orthofoto, kontur)
-`uji_lapisan_dasar.cjs` (19 uji; butuh `./dev.sh` dan `data-pipeline/processed/{ortho,kontur}/tiles`): 0 request saat dibuka, tile hanya di dalam `cakupan.json`, tanpa 4xx, legenda dan kredit, transparansi, kesejajaran ortho vs bangunan 3D di tiga titik Api Api (`ukur_geser.py`, venv data-pipeline: korelasi tepi tangkapan layar tampak atas), FPS diam 0 dan FPS memutar dengan/tanpa ortho (Hemat, Seimbang), tema terang dan 360 px.
+## Lapisan dasar (orthofoto, relief DTM, kontur, warna elevasi)
+`uji_lapisan_dasar.cjs` (31 uji; butuh `./dev.sh` dan `data-pipeline/processed/{ortho,kontur,dem,terrain,buildings}`): 0 request saat dibuka, tile hanya di dalam cakupan, tanpa 4xx, legenda dan kredit, kesejajaran ortho vs bangunan (`ukur_geser.py`), Relief 3D menukar Api Api ke varian `api_api_dtm`, 10 sampel bangunan (`sampel_dasar.py`) tidak melayang/terkubur di 1× dan 3×, ketinggian kursor = gdallocationinfo (5 titik), FPS diam 0 dan memutar dengan/tanpa relief (Hemat, Seimbang), tema terang dan 360 px; tangkapan layar `relief-{1,3}x-{ortho,kontur}.png`.
