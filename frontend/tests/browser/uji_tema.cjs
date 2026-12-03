@@ -100,7 +100,7 @@ const baru = (log) => log.konsol.filter((t) => !/uniform3fv|\/api\/|Failed to lo
     await klik(page, 'Tema gelap'); await sleep(4000);
     cek('Otomatis: tema gelap memuat Esri gelap', pakai(/Dark_Gray/));
     await klik(page, 'Tema terang'); await sleep(500);
-    const label = page.getByText('Citra satelit', { exact: false }).first();
+    const label = page.locator('[data-uji="basemap-satelit"]').first();
     if (await label.count()) {
       await label.click(); await sleep(3500);
       await klik(page, 'Tema gelap'); await sleep(2500);

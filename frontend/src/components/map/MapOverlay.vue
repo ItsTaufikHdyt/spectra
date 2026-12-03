@@ -65,7 +65,7 @@
         class="hidden sm:block px-2 py-1 rounded-lg bg-bontang-panel/90 text-caption text-bontang-text tabular-nums"
         title="Posisi pada permukaan bumi (elipsoid), bukan di atas bangunan"
       >
-        {{ cursorText }}
+        {{ cursorText }}<span v-if="elevasiText && (keadaan.relief.nyala || keadaan.tint.nyala)" data-uji="elevasi-kursor"> · {{ elevasiText }}</span>
         <span class="text-bontang-muted">· permukaan bumi</span>
       </p>
     </div>
@@ -78,7 +78,9 @@ import { useAnalisisStore } from '@/stores/analisisStore';
 import { computed } from 'vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { use3DTiles } from '@/composables/use3DTiles';
-import { cursorText, headingDeg, pitchDeg, scaleBar, useMapControls } from '@/composables/useMapControls';
+import { useLapisanDasar } from '@/composables/useLapisanDasar';
+import { cursorText, elevasiText, headingDeg, pitchDeg, scaleBar, useMapControls } from '@/composables/useMapControls';
+const { keadaan } = useLapisanDasar();
 
 const VIEW_MODES = [
   { id: '3d', label: '3D', title: 'Tampilan miring 3D' },

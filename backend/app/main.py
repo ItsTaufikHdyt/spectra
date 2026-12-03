@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from . import geoportal
 from .analisis import antrean
 from .analisis.api import pasang as pasang_analisis, periksa_token, tutup_pool
+from .elevasi import router as elevasi_router
 from .statistik import router as statistik_router
 from .terkini import router as terkini_router
 from .geoportal import GeoportalError, explain
@@ -57,6 +58,7 @@ async def _siklus(_app):
 app = FastAPI(title="spectra backend", lifespan=_siklus, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.include_router(terkini_router)
 app.include_router(statistik_router)
+app.include_router(elevasi_router)
 pasang_analisis(app)
 registry = Registry(USER_LAYERS)
 

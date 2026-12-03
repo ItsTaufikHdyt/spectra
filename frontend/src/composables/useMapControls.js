@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import * as Cesium from 'cesium';
 import { viewer, requestRender } from '@/composables/useCesium';
 import { formatCoord, niceScale } from '@/utils/coords';
+import { useLapisanDasar } from '@/composables/useLapisanDasar';
 
 // State bacaan peta untuk overlay (kompas, skala, koordinat, mode kamera). Hanya angka/teks biasa;
 // objek Cesium tidak disimpan di sini. Semua pembacaan memakai camera.changed + pickEllipsoid,
@@ -10,6 +11,9 @@ export const headingDeg = ref(0);
 export const pitchDeg = ref(-45);
 export const scaleBar = ref(null); // { label, widthPx } atau null bila langit/di luar globe
 export const cursorText = ref('');
+/** Ketinggian DTM di bawah kursor ('12,3 m', '—' di luar cakupan), hanya saat lapisan DEM menyala. */
+export const elevasiText = ref('');
+const DIAM_MS = 300;
 
 const SCALE_MAX_PX = 100;
 const ATAS_PITCH = -90;
@@ -51,8 +55,33 @@ export function startMapControls() {
   // Koordinat kursor: pointermove DOM biasa, satu pembacaan per frame animasi.
   let raf = 0;
   let last = null;
+  let diam = 0;
+  let nomor = 0; // jawaban lama yang datang terlambat dibuang
+  const { keadaan } = useLapisanDasar();
+  const reliefAtauTint = () => keadaan.value.relief.nyala || keadaan.value.tint.nyala;
+  // Elevasi: satu request setelah kursor diam DIAM_MS; hanya teks DOM, tanpa requestRender().
+  const bacaElevasi = async () => {
+    if (v.isDestroyed() || !last || !reliefAtauTint()) return;
+    const r = canvas.getBoundingClientRect();
+    const xy = new Cesium.Cartesian2(last.clientX - r.left, last.clientY - r.top);
+    // Relief menyala: titik di permukaan terrain (ray vs globe, bukan scene.pick); tanpa relief: ellipsoid.
+    const p = keadaan.value.relief.nyala ? v.scene.globe.pick(v.camera.getPickRay(xy), v.scene) : canvasPoint(v, xy.x, xy.y);
+    if (!p) return void (elevasiText.value = '');
+    const c = Cesium.Cartographic.fromCartesian(p);
+    const n = ++nomor;
+    try {
+      const res = await fetch(`/api/elevasi?lat=${DEG(c.latitude).toFixed(6)}&lon=${DEG(c.longitude).toFixed(6)}`);
+      const j = res.ok ? await res.json() : null;
+      if (n !== nomor) return;
+      elevasiText.value = j?.elevasi == null ? '—' : `${j.elevasi.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m`;
+    } catch {
+      if (n === nomor) elevasiText.value = '—';
+    }
+  };
   const onMove = (e) => {
     last = e;
+    clearTimeout(diam);
+    if (!sentuh && reliefAtauTint()) diam = setTimeout(bacaElevasi, DIAM_MS);
     if (raf || sentuh) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
@@ -61,12 +90,14 @@ export function startMapControls() {
       cursorText.value = teks(canvasPoint(v, last.clientX - r.left, last.clientY - r.top));
     });
   };
-  const onLeave = () => { last = null; if (!sentuh) cursorText.value = ''; };
+  const onLeave = () => { last = null; clearTimeout(diam); nomor++; elevasiText.value = ''; if (!sentuh) cursorText.value = ''; };
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
 
   teardown = () => {
     cancelAnimationFrame(raf);
+    clearTimeout(diam);
+    nomor++;
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerleave', onLeave);
     if (!v.isDestroyed()) v.camera.changed.removeEventListener(bacaKamera);
@@ -78,6 +109,7 @@ export function releaseMapControls() {
   teardown = null;
   scaleBar.value = null;
   cursorText.value = '';
+  elevasiText.value = '';
 }
 
 /** Putar/miringkan kamera mengelilingi titik di tengah layar (jarak tetap). */

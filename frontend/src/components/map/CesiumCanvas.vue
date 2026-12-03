@@ -41,6 +41,7 @@ import { useVectorLayers } from '@/composables/useVectorLayers';
 import { useRemoteLayers } from '@/composables/useRemoteLayers';
 import { releasePerfDebug, setupPerfDebug } from '@/composables/usePerfDebug';
 import { releaseRenderQuality, startRenderQuality } from '@/composables/useRenderQuality';
+import { releaseLapisanDasar } from '@/composables/useLapisanDasar';
 import { useSimulationStore } from '@/stores/simulationStore';
 
 const props = defineProps({ kelurahanAwal: { type: String, default: null } }); // dari /peta?kelurahan=<slug>
@@ -63,6 +64,7 @@ const teardown = () => {
   releaseRenderQuality();
   releaseMapControls();
   releaseTheme();
+  releaseLapisanDasar();
   releaseLayers();
   releaseSimulation();
   simulationStore.reset();

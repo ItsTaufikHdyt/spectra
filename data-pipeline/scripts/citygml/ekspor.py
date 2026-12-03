@@ -58,25 +58,30 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--validasi", action="store_true", help="setelah ekspor, validasi skema CityJSON (validasi_cityjson.py; ~50 s per 2.000 bangunan)")
+    ap.add_argument("--dasar-dtm", action="store_true",
+                    help="varian <slug>_dtm: dasar bangunan dinaikkan ke topografi.dasar_bangunan (dasar_dtm.py); NULL = 0")
     a = ap.parse_args(argv)
 
     with buka_koneksi() as conn:
         baris = conn.execute(
-            "SELECT id, gml_id, tinggi, jumlah_lantai, luas_tapak, jenis_permukaan, ST_AsEWKT(geometri_lod2) "
-            "FROM core.bangunan WHERE slug = %s AND tinggi >= %s AND geometri_lod2 IS NOT NULL ORDER BY id",
+            "SELECT b.id, gml_id, tinggi, jumlah_lantai, luas_tapak, jenis_permukaan, ST_AsEWKT(geometri_lod2), "
+            "COALESCE(d.z_dasar_dtm, 0) FROM core.bangunan b LEFT JOIN topografi.dasar_bangunan d ON d.id = b.id WHERE slug = %s AND tinggi >= %s AND geometri_lod2 IS NOT NULL ORDER BY b.id",
             (a.slug, TINGGI_MIN),
         ).fetchall()
         n_semua = conn.execute("SELECT count(*) FROM core.bangunan WHERE slug = %s", (a.slug,)).fetchone()[0]
     if not baris:
         raise SystemExit(f"Tidak ada bangunan untuk {a.slug!r}")
 
-    bangunan = [(r, urai_polyhedral(r[6])) for r in baris]
+    # Varian DTM: seluruh bangunan digeser tegak sebesar z dasar DTM-nya (geometri di basis data tidak diubah).
+    bangunan = [(r, [[[(x, y, z + (float(r[7]) if a.dasar_dtm else 0.0)) for x, y, z in c] for c in p] for p in urai_polyhedral(r[6])])
+                for r in baris]
+    nama = f"{a.slug}_dtm" if a.dasar_dtm else a.slug
     semua = [t for _, patch in bangunan for p in patch for c in p for t in c]
     tx, ty = min(t[0] for t in semua), min(t[1] for t in semua)
     ext = [tx, ty, min(t[2] for t in semua), max(t[0] for t in semua), max(t[1] for t in semua), max(t[2] for t in semua)]
 
     KELUAR.mkdir(parents=True, exist_ok=True)
-    tujuan = KELUAR / f"{a.slug}.city.jsonl"
+    tujuan = KELUAR / f"{nama}.city.jsonl"
     kepala = {
         "type": "CityJSON", "version": "2.0",
         "transform": {"scale": [SKALA, SKALA, SKALA], "translate": [round(tx, 3), round(ty, 3), 0.0]},
@@ -87,7 +92,7 @@ def main(argv=None) -> int:
     }
     with open(tujuan, "w", encoding="utf-8") as f:
         f.write(json.dumps(kepala, separators=(",", ":")) + "\n")
-        for (id_, gml_id, tinggi, lantai, luas, jenis, _), patch in bangunan:
+        for (id_, gml_id, tinggi, lantai, luas, jenis, _, z_dtm), patch in bangunan:
             indeks: dict[tuple[int, int, int], int] = {}
             vertices: list[list[int]] = []
 
@@ -103,7 +108,8 @@ def main(argv=None) -> int:
             semantik = {"surfaces": [{"type": JENIS[k]} for k in urut], "values": [urut.index(j) for j in jenis]}
             atribut = {"id": id_, "gml_id": gml_id, "nama": f"Bangunan {id_}", "tinggi": float(tinggi),
                        "jumlah_lantai": int(lantai) if lantai is not None else None,
-                       "luas_tapak": float(luas) if luas is not None else None}
+                       "luas_tapak": float(luas) if luas is not None else None,
+                       "z_dasar_dtm": float(z_dtm) if a.dasar_dtm else None}
             atribut = {k: x for k, x in atribut.items() if x is not None}
             fitur = {
                 "type": "CityJSONFeature", "id": id_,

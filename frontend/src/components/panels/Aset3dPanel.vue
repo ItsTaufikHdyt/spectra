@@ -1,5 +1,22 @@
 <template>
   <div class="space-y-3" data-uji="aset3d">
+    <div role="tablist" aria-label="Jenis aset" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-bontang-ink border border-bontang-line">
+      <button
+        v-for="t in TAB"
+        :key="t.id"
+        type="button"
+        role="tab"
+        :aria-selected="tab === t.id"
+        :data-uji="`tab-${t.id}`"
+        class="px-2 py-1 rounded-md text-small font-medium"
+        :class="tab === t.id ? 'bg-bontang-raised text-bontang-text ring-1 ring-inset ring-bontang-accent' : 'text-bontang-muted hover:text-bontang-text'"
+        @click="tab = t.id"
+      >
+        {{ t.label }}
+      </button>
+    </div>
+    <p v-if="tab === 'jalan'" class="m-0 text-small text-bontang-muted" data-uji="jalan-kosong">Belum ada data jalan 3D. Saat ini hanya bangunan yang tersedia.</p>
+    <template v-else>
     <p class="m-0 text-small text-bontang-muted" data-uji="ringkasan-aset" aria-live="polite">
       {{ jumlahTampil }} dari {{ kelurahanList.length }} kelurahan tampil<template v-if="kemajuan"> · memuat {{ kemajuan.selesai }}/{{ kemajuan.total }}…</template>
     </p>
@@ -25,18 +42,13 @@
         <h4 v-if="g.kecamatan" class="m-0 mb-1 text-small font-semibold text-bontang-muted">Kecamatan {{ g.kecamatan }}</h4>
         <ul class="rounded-lg border border-bontang-line divide-y divide-bontang-line">
           <li v-for="k in g.isi" :key="k.slug" class="flex items-start gap-2 p-2" :data-kelurahan="k.slug">
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="status(k.slug) === 'tampil'"
+            <UiSwitch
+              :nyala="status(k.slug) === 'tampil' || status(k.slug) === 'memuat'"
               :aria-label="`Bangunan 3D ${k.nama}`"
               :title="k.nama"
-              class="relative mt-0.5 w-9 h-5 shrink-0 rounded-full border motion-safe:transition-colors"
-              :class="status(k.slug) === 'tampil' || status(k.slug) === 'memuat' ? 'bg-bontang-accent border-bontang-accent' : 'bg-bontang-ink border-bontang-edge'"
+              class="mt-0.5"
               @click="status(k.slug) === 'mati' || status(k.slug) === 'galat' ? nyalakan(k.slug) : matikan(k.slug)"
-            >
-              <span class="absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full motion-safe:transition-transform" :class="status(k.slug) !== 'mati' && status(k.slug) !== 'galat' ? 'translate-x-4 bg-bontang-accent-ink' : 'bg-bontang-muted'" aria-hidden="true"></span>
-            </button>
+            />
             <div class="min-w-0 flex-1">
               <p class="m-0 font-medium leading-snug line-clamp-2 break-words" :title="k.nama">{{ k.nama }}</p>
               <p class="m-0 text-caption text-bontang-muted">
@@ -45,7 +57,9 @@
                 <button v-if="status(k.slug) === 'galat'" type="button" class="ml-1 underline" :aria-label="`Coba lagi ${k.nama}`" @click="nyalakan(k.slug)">coba lagi</button>
               </p>
             </div>
-            <button type="button" class="shrink-0 rounded-md px-2 py-0.5 text-small hover:bg-bontang-raised" :aria-label="`Lihat ${k.nama} di peta`" :title="`Lihat ${k.nama}`" @click="flyToKelurahan(k.slug)">Lihat</button>
+            <button type="button" class="shrink-0 grid place-items-center w-7 h-7 rounded-md text-bontang-muted hover:text-bontang-text hover:bg-bontang-raised" :aria-label="`Fokus ke ${k.nama} di peta`" :title="`Fokus ke ${k.nama}`" data-uji="fokus" @click="flyToKelurahan(k.slug)">
+              <svg viewBox="0 0 16 16" class="w-4 h-4" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="8" cy="8" r="1.8" fill="currentColor" /></svg>
+            </button>
           </li>
         </ul>
       </section>
@@ -53,6 +67,7 @@
     </div>
     <p v-else-if="loadError" class="m-0 text-small text-bontang-danger">Daftar kelurahan gagal dibaca: {{ loadError }}</p>
     <p v-else class="m-0 text-small text-bontang-muted">Membaca daftar kelurahan…</p>
+    </template>
   </div>
 </template>
 
@@ -62,6 +77,11 @@ import { use3DTiles } from '@/composables/use3DTiles';
 import { useStatistikStore } from '@/stores/statistikStore';
 import { kelompokKelurahan } from '@/utils/aset3d';
 import { formatNumber } from '@/utils/format';
+import UiSwitch from '@/components/ui/UiSwitch.vue';
+
+// shortcut: tab Jalan kosong sampai ada data jalan 3D; Semua = Bangunan selama itu.
+const TAB = [{ id: 'semua', label: 'Semua' }, { id: 'bangunan', label: 'Bangunan' }, { id: 'jalan', label: 'Jalan' }];
+const tab = ref('semua');
 
 const NAMA_STATUS = { mati: 'mati', memuat: 'memuat…', tampil: 'tampil', galat: 'galat' };
 const t = use3DTiles();

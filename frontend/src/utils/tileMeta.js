@@ -34,7 +34,7 @@ export function parseContentUrl(url = '') {
   if (slash === -1) return { slug: null, tile: rest };
 
   return {
-    slug: rest.slice(0, slash),
+    slug: rest.slice(0, slash).replace(/_dtm$/, ''), // varian bangunan-di-atas-DTM tetap milik kelurahan aslinya
     tile: rest.slice(slash + 1).replace(/\.[a-z0-9]+$/i, '')
   };
 }

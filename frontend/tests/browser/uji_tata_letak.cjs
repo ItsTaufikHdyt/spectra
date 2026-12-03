@@ -3,6 +3,7 @@
 // Env: PLAYWRIGHT_DIR, CHROME_PATH, APP_URL (http://localhost:3000), GPU_ARGS=swiftshader, SHOT_DIR (folder tangkapan layar; bawaan frontend/tests/browser/hasil/, di-ignore git)
 // Backend selalu dipalsukan mati (/api/** -> HTTP 500 teks biasa, seperti proxy Vite tanpa backend) agar hasilnya deterministik.
 const path = require('path');
+const fs = require('fs');
 const HOME = process.env.HOME;
 const { chromium } = require(process.env.PLAYWRIGHT_DIR || `${HOME}/.npm/_npx/e41f203b7505f1fb/node_modules/playwright`);
 const CHROME = process.env.CHROME_PATH || `${HOME}/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`;
@@ -97,7 +98,7 @@ async function pilihBangunan(page) {
     cek(`[${tema}] panel kanan tidak menutup otomatis tetapi menampilkan keadaan kosong`, await p.getByText('Belum ada objek dipilih').isVisible());
     if (tema === 'terang') {
       const k0 = await kamera(p);
-      await p.getByRole('button', { name: 'Atas' }).click(); await sleep(2500);
+      await p.getByRole('button', { name: 'Atas', exact: true }).click(); await sleep(2500);
       cek('mode Atas: pitch ≈ -90°', (await kamera(p)).pitch * DERAJAT < -85);
       await p.getByRole('button', { name: '3D', exact: true }).click(); await sleep(2500);
       cek('mode 3D: pitch ≈ -45°', Math.abs((await kamera(p)).pitch * DERAJAT + 45) < 3);
@@ -161,6 +162,51 @@ async function pilihBangunan(page) {
     }
     cek(`${w}: tanpa galat`, !p.err.length, p.err.join('|'));
     await p.context().close();
+  }
+
+  // ---- Panel kiri: Aset 3D / Layer peta / Peta dasar, kedua tema, di atas Terang dan Satelit, + 360 px ----
+  {
+    const SHOT_DIR = process.env.SHOT_DIR || path.join(__dirname, 'hasil');
+    fs.mkdirSync(SHOT_DIR, { recursive: true });
+    // Kontras WCAG antara dua warna CSS rgb(...)
+    const kontras = (a, b) => { const L = (c) => { const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+      const [x, y] = [L(a), L(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    for (const [tema, peta, w, h] of [['terang', 'terang', 1440, 900], ['terang', 'satelit', 1440, 900], ['gelap', 'terang', 1440, 900], ['gelap', 'satelit', 1440, 900], ['gelap', 'satelit', 360, 740]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      await ctx.addInitScript(([t, b]) => { try { localStorage.setItem('spectra.theme', t); localStorage.setItem('spectra.basemap', b); } catch {} }, [tema, peta]);
+      const p = await ctx.newPage(); p.err = [];
+      p.on('pageerror', (e) => p.err.push(String(e)));
+      await p.goto(`${URL}/peta`, { waitUntil: 'load' });
+      await p.waitForSelector('[data-uji="layer-peta"]', { state: 'attached', timeout: 60000 });
+      if (w < 1280) { await p.getByRole('button', { name: /panel layer/ }).click(); await sleep(500); }
+      await sleep(2500);
+      const n = `${w} ${tema}/${peta}`;
+      const judul = await p.evaluate(() => [...document.querySelectorAll('#panel-kiri section > h2')].slice(0, 3).map((e) => e.textContent.trim()));
+      cek(`${n}: tiga kartu teratas Aset 3D, Layer peta, Peta dasar`, judul.join('|') === 'Aset 3D|Layer peta|Peta dasar', judul.join('|'));
+      const g = await p.evaluate(() => { const k = document.getElementById('panel-kiri'); const r = k.getBoundingClientRect();
+        let e = k.querySelector('[data-uji="layer-peta"]'); while (e && e !== k.parentElement && !/(auto|scroll)/.test(getComputedStyle(e).overflowY)) e = e.parentElement;
+        return { muat: r.bottom <= innerHeight + 1, gulir: !!e && e !== k.parentElement }; });
+      cek(`${n}: panel tidak melebihi layar dan bergulir di dalam`, g.muat && g.gulir, JSON.stringify(g));
+      cek(`${n}: 0 kelurahan dimuat -> tautan ke Aset 3D`, /0 kelurahan dimuat · pilih di Aset 3D/.test(await p.locator('[data-uji="ket-bangunan"]').innerText()));
+      cek(`${n}: relief dan overlay mati saat dibuka`, (await p.evaluate(() => ['relief', 'ortho', 'kontur', 'tint'].map((k) => document.querySelector(`[data-uji="sakelar-${k}"]`)?.getAttribute('aria-checked')))).every((x) => x === 'false'));
+      cek(`${n}: tanpa "Peta Garis"`, !/Peta Garis/i.test(await p.locator('#panel-kiri').innerText()));
+      // Kontras sakelar mati (tepi trek) dan nyala (trek) terhadap kartu >= 3:1
+      const warna = async () => p.evaluate(() => { const s = document.querySelector('[data-uji="sakelar-bangunan"]'); const kartu = s.closest('section');
+        return { tepi: getComputedStyle(s).borderTopColor, latar: getComputedStyle(kartu).backgroundColor, x: s.firstElementChild.getBoundingClientRect().x }; });
+      const nyala = await warna();
+      await p.evaluate(() => document.querySelector('[data-uji="sakelar-bangunan"]').click()); await sleep(300);
+      const mati = await warna();
+      await p.evaluate(() => document.querySelector('[data-uji="sakelar-bangunan"]').click());
+      cek(`${n}: sakelar nyala/mati beda posisi kenop dan kontras >= 3:1`, nyala.x > mati.x + 8 && kontras(nyala.tepi, nyala.latar) >= 3 && kontras(mati.tepi, mati.latar) >= 3,
+        `nyala ${kontras(nyala.tepi, nyala.latar).toFixed(1)}, mati ${kontras(mati.tepi, mati.latar).toFixed(1)}`);
+      await p.evaluate(() => document.querySelector('[data-uji="tab-jalan"]').click());
+      cek(`${n}: tab Jalan menyatakan belum ada data`, await p.locator('[data-uji="jalan-kosong"]').isVisible());
+      await p.evaluate(() => document.querySelector('[data-uji="tab-semua"]').click());
+      cek(`${n}: tanpa scroll horizontal`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await p.screenshot({ path: path.join(SHOT_DIR, `panel-kiri-${w}-${tema}-${peta}.png`) });
+      cek(`${n}: tanpa galat`, !p.err.length, p.err.join('|'));
+      await ctx.close();
+    }
   }
 
   // ---- render saat diam dan pemuatan tile ----

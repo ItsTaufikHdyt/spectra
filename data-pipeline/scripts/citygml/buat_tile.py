@@ -44,7 +44,8 @@ def main(argv=None) -> int:
     shutil.copy2(sumber, kerja / sumber.name)
 
     warna = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["umum"]["warna_bangunan_tyler"]  # alasan #B1BAC2: lihat config
-    cmd = ["tyler", "--object-type", "Building", "--object-attributes", ATRIBUT, "--color-building", warna,
+    atribut = ATRIBUT + (",z_dasar_dtm:float" if a.slug.endswith("_dtm") else "")
+    cmd = ["tyler", "--object-type", "Building", "--object-attributes", atribut, "--color-building", warna,
            "--3dtiles-metadata-class", KELAS, "-o", "/out", "/in"]
     docker = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kerja}:/in", "-v", f"{keluar}:/out", IMAGE, *cmd]
     subprocess.run(docker, check=True)
@@ -55,7 +56,8 @@ def main(argv=None) -> int:
     ts = json.loads(p.read_text())
     ts["asset"]["extras"] = {"spectra": {
         "sumber": f"PostGIS core.bangunan (registri UJI COBA) -> CityJSONSeq processed/buildings/{a.slug}.city.jsonl",
-        "alat": versi, "image": f"{IMAGE} {image_id}", "perintah": " ".join(cmd), "status": "uji_coba", "crs_sumber": "EPSG:32650", "z_dasar": 0}}
+        "alat": versi, "image": f"{IMAGE} {image_id}", "perintah": " ".join(cmd), "status": "uji_coba", "crs_sumber": "EPSG:32650",
+        "z_dasar": "DTM per bangunan (topografi.dasar_bangunan)" if a.slug.endswith("_dtm") else 0}}
     p.write_text(json.dumps(ts, separators=(",", ":")))
     n = len(list(keluar.rglob("*.glb")))
     print(f"Selesai: {n} berkas .glb di {keluar}")

@@ -92,6 +92,25 @@ jalankan `--sync` ulang (atau bangun ulang tile dari PostGIS dengan `ekspor.py` 
 Uji tampil di Chromium headless (frontend `npm run dev` di :3000 dan backend harus jalan): `node data-pipeline/scripts/citygml/uji_impor_resmi.cjs klik|fps`;
 hasil di `reports/uji_tampil_impor_resmi/`.
 
+## 7. Orthofoto dan kontur (lapisan dasar)
+Sumber `raw/ortho/` (baca-saja): orthofoto 5 cm dan DEM 1 m, saat ini hanya Kelurahan Api Api; sumber dan tahun belum dicatat.
+```
+data-pipeline/scripts/ortho/olah_ortho.sh                                   # VRT -> COG -> tile WebP zoom 12-21 (processed/ortho/)
+data-pipeline/.venv/bin/python data-pipeline/db/migrate.py                  # 0015: topografi.kontur
+data-pipeline/.venv/bin/python data-pipeline/scripts/ortho/olah_kontur.py   # DTM -> kontur 1 m -> PostGIS -> tile PNG zoom 16-19
+data-pipeline/scripts/ortho/olah_dem.sh                                     # DTM -> COG (pembacaan nilai) + tile warna elevasi z12-17
+data-pipeline/scripts/ortho/olah_terrain.sh                                 # COG -> terrain quantized-mesh (CTB Docker) processed/terrain/
+data-pipeline/.venv/bin/python data-pipeline/db/migrate.py                  # 0016: topografi.dasar_bangunan
+data-pipeline/.venv/bin/python data-pipeline/scripts/ortho/dasar_dtm.py     # z dasar DTM per bangunan (p10 tapak)
+data-pipeline/.venv/bin/python data-pipeline/scripts/citygml/ekspor.py --slug api_api --dasar-dtm   # -> api_api_dtm.city.jsonl
+data-pipeline/.venv/bin/python data-pipeline/scripts/citygml/buat_tile.py --slug api_api_dtm        # -> processed/3dtiles/api_api_dtm/
+python3 data-pipeline/scripts/04_build_master.py --sync                     # varian *_dtm disalin, tidak masuk master
+```
+DTM dikonfirmasi pemilik data; datum tinggi, sumber, tahun, lisensi belum dicatat. Varian `_dtm`: geometri basis data tidak diubah,
+bangunan hanya digeser tegak di ekspor.
+Rincian, ukuran, dan penyajian: README di `processed/{ortho,kontur,dem,terrain}/`. Frontend memuatnya dari `/lapisan-dasar/…`
+(middleware Vite, tanpa salinan ke `public/`).
+
 ## Baseline hash (reports/)
 Hash berkas yang tidak boleh berubah disimpan di `reports/hash_baseline_*.txt` (bukan `/tmp`): `raw_citygml` (31 berkas CityGML) dan `public_tiles_v2` (`frontend/public/tiles/`, 156 berkas). Bandingkan dengan
 `sha256sum -c` dari root repo (untuk `public_tiles_v2`: dari dalam `frontend/public/tiles/`). Baseline lain (`raw_bontang_lestari`, `3dtiles_lama`, `public_tiles`) adalah riwayat uji coba; datanya sudah tidak ada. Catatan: baseline

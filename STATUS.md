@@ -123,6 +123,17 @@ Tujuan (ADR-004): satu jalur data bangunan, CityGML → PostGIS → 3D Tiles.
 - 14 skenario logika `use3DTiles.js` (viewer tiruan + Cesium/Pinia asli) lulus: picking dua jalur, highlight, toggle, race unload-vs-load, re-init, error. Listener ditambah 45 = dilepas 45. Uji mutasi (3 kerusakan sengaja) terdeteksi.
 - `npm run build` sukses (34 modul).
 
+### Orthofoto dan kontur Api Api (2026-12-03, branch `feat/ortho-kontur`)
+- Data `raw/ortho/`: orthofoto 5 cm (EPSG:32650) dan DEM 1 m (SRGI2013 UTM 50N), **hanya Kelurahan Api Api**; sumber, tahun, dan datum tinggi belum dicatat. Data "kontur" ternyata DEM; kontur dibuat dari DEM (keputusan pemilik).
+- Ortho: COG + 8.447 tile WebP z12–21 (93 MB). Kontur: 301 garis (DEM dihaluskan 4 m, interval 1 m, indeks 5 m, 0–21 m) di `topografi.kontur`, 954 tile PNG z16–19 (14 MB).
+- Frontend: kartu "Lapisan dasar" (mati saat dibuka). Uji `uji_lapisan_dasar.cjs` 19/19: 0 request saat dibuka, tile hanya dalam cakupan, tanpa 4xx, FPS diam 0; FPS memutar sama dengan/tanpa ortho (Hemat 30, Seimbang 60, GPU AMD terintegrasi). Kesejajaran ortho vs bangunan 3D (korelasi tepi, tampak atas 0,18 m/px): 0,25 m, 0,18 m, 1,25 m di tiga titik Api Api (titik ketiga skor korelasi rendah). Regresi tema 23/23, tata letak 58/58, Aset 3D 32/32, analisis palsu 16/16.
+
+### Relief 3D DTM Api Api (2026-12-03, branch `feat/ortho-kontur`)
+- Jenis data = **DTM (dikonfirmasi pemilik data)**; datum tinggi, sumber, tahun, lisensi masih **belum dicatat**.
+- Terrain quantized-mesh (CTB Docker, level 0–18, 979 tile, 3,9 MB), relatif muka laut tanpa koreksi geoid, di luar cakupan 0. Kontur (`topografi.kontur`) tampil lagi sebagai "Garis kontur" yang menempel di relief; "Warna elevasi" opsional (66 tile). Kartu Peta dasar dan Lapisan dasar digabung.
+- Bangunan Api Api: `topografi.dasar_bangunan` (migrasi 0016) p10 DTM dalam tapak (5.133) atau titik pusat (8 tanpa tapak); varian tile `api_api_dtm` (5.137 bangunan, tinggi ≥ 0,1 m), tile asli tidak diubah. Rentang tanah dalam tapak p90-p10 > 1 m: 229 bangunan, > 2 m: 70 (bangunan berdasar datar di lereng/tebing terbenam di sisi atas).
+- `GET /api/elevasi` = gdallocationinfo (5 titik, selisih 0). Uji `uji_lapisan_dasar.cjs` 31/31: 0 request saat dibuka, 10 sampel tidak melayang, tapak datar selisih ≤ 0,23 m (1×), FPS diam 0, memutar Hemat 29/30, Seimbang 60/60 (dengan/tanpa relief).
+
 ### Belum terverifikasi (jangan diklaim berhasil)
 - Klik kotak ikhtisar kelurahan → terbang ke kelurahan (hanya diuji logika, bukan interaksi browser). Klik bangunan dan sorotan fitur pada tile v2 sudah diuji di Chromium headless (SwiftShader dan GPU AMD).
 - Render di browser dan GPU lain (hanya Chromium headless: SwiftShader dan AMD Radeon Renoir via ANGLE). Di 1280×720, 1 dari 6 screenshot headless lama menampilkan langit (kamera tidak di posisi awal); penyebab belum dipastikan.
