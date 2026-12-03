@@ -8,6 +8,10 @@
 # Variabel opsional:
 #   SPECTRA_API_PORT  port backend  (bawaan 8100)
 #   SPECTRA_WEB_PORT  port frontend (bawaan 3000)
+#   SPECTRA_TANPA_DB=1  jangan nyalakan PostGIS (backend tetap jalan; fitur yang butuh basis data tampil "tidak tersedia")
+#
+# PostGIS (Docker, data-pipeline/docker/db.sh) dinyalakan lebih dulu dan TETAP HIDUP setelah Ctrl+C
+# (datanya di volume). Matikan sendiri dengan: data-pipeline/docker/db.sh mati
 
 set -euo pipefail
 set -m  # setiap proses latar mendapat process group sendiri, agar mudah dihentikan
@@ -55,6 +59,21 @@ hentikan() {
   info "Selesai."
 }
 trap hentikan INT TERM EXIT
+
+# ---------- PostGIS ----------
+if [[ "${SPECTRA_TANPA_DB:-}" == "1" ]]; then
+  info "PostGIS dilewati (SPECTRA_TANPA_DB=1)."
+elif ! command -v docker >/dev/null; then
+  galat "docker tidak ditemukan: PostGIS tidak dinyalakan. Backend tetap jalan tanpa basis data."
+elif [[ ! -f "$ROOT/data-pipeline/.env" ]]; then
+  galat "data-pipeline/.env belum ada (contoh: data-pipeline/.env.example): PostGIS tidak dinyalakan."
+else
+  info "Menyalakan PostGIS (bila belum)..."
+  # `up -d --wait` idempoten: kontainer yang sudah hidup dibiarkan.
+  if ! "$ROOT/data-pipeline/docker/db.sh" naik 2>&1 | sed -u 's/^/[postgis]  /'; then
+    galat "PostGIS gagal dinyalakan. Backend tetap jalan tanpa basis data."
+  fi
+fi
 
 # ---------- Backend ----------
 info "Menjalankan backend di http://127.0.0.1:$API_PORT/api ..."
