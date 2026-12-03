@@ -268,6 +268,9 @@ def sync_to_frontend(master_file: Path, dest: Path, entries: list[dict]) -> None
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
+VARIAN = "_dtm"
+
+
 def mb(n: int) -> str:
     return f"{n / 1024 / 1024:7.1f} MB"
 
@@ -292,7 +295,10 @@ def main() -> int:
         return 1
 
     try:
-        entries = [inspect_kelurahan(f) for f in folders]
+        # Folder <slug>_dtm = varian bangunan di atas DTM (ekspor.py --dasar-dtm): divalidasi dan disinkronkan,
+        # tetapi TIDAK masuk master (frontend memuatnya sendiri saat Relief 3D menyala).
+        entries = [inspect_kelurahan(f) for f in folders if not f.name.endswith(VARIAN)]
+        varian = [inspect_kelurahan(f) for f in folders if f.name.endswith(VARIAN)]
         master = build_master(entries, args.refine, args.root_error)
     except BuildError as err:
         print(f"ERROR: {err}", file=sys.stderr)
@@ -321,7 +327,7 @@ def main() -> int:
     print(f"Ditulis: {out}")
 
     if args.sync:
-        sync_to_frontend(out, args.dest.resolve(), entries)
+        sync_to_frontend(out, args.dest.resolve(), entries + varian)
     else:
         print("\nUntuk menyalin ke frontend: tambahkan --sync")
     return 0
