@@ -112,6 +112,37 @@ const baru = (log) => log.konsol.filter((t) => !/uniform3fv|\/api\/|Failed to lo
     await browser.close();
   }
 
+  // 3b. Panel Analisis di kedua tema (API dipalsukan): teks panel >= 4,5:1 dan pewarnaan bertahan saat tema berganti
+  {
+    const { browser, page, log } = await buka({ colorScheme: 'light' });
+    const judul = 'Analisis: Banjir uji × Bangunan 3D';
+    const proses = { id: 1, status: 'terverifikasi', judul, label: 'Bangunan di area genangan tercatat (periode 2024)', jenis_target: 'bangunan', subkategori: 'banjir', sifat: 'kejadian', periode_label: '2024', lapisan: 'Banjir uji', skala: 25000, toleransi_m: 12.5, versi_metode: '3' };
+    const angka = { ambang: 10, bersinggungan: 3, rentang: [2, 4], zona: { inti: 2, tepi: 1, sekitar: 1 }, pusat_di_dalam: 2, persen_minimal_ambang: 3, luas_bahaya_m2: 1000, luas_tumpang_m2: 500, luas_objek_terdampak_m2: 600, wilayah: { kecamatan: [], kelurahan: [], rt: [] } };
+    await page.route('**/api/analisis/**', (r) => {
+      const u = r.request().url();
+      r.fulfill({ json: /ringkasan/.test(u) ? { ...proses, ...angka } : /warna/.test(u) ? { objek: { 'BTG-BLD-000001': ['inti', 90, []] } } : /gabungan/.test(u) ? { gabungan: [] } : { proses: [proses] } });
+    });
+    await page.waitForFunction(() => { const b = document.querySelector('[data-uji="nyalakan-semua"]'); return b && !b.disabled; }, null, { timeout: 60000 }); await page.evaluate(() => document.querySelector('[data-uji="nyalakan-semua"]').click()); // bangunan tidak dimuat otomatis
+    await page.waitForFunction(() => window.__spectra?.tileset, null, { timeout: 90000 });
+    await page.getByRole('button', { name: 'Tampilkan analisis' }).click(); await sleep(800);
+    await page.locator('[data-uji="pilih-bahaya"]').selectOption('1'); await sleep(1500);
+    for (const t of ['terang', 'gelap']) {
+      await klik(page, `Tema ${t}`); await sleep(1500);
+      const r = await page.evaluate(() => {
+        const kanal = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+        const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const latar = (el) => { for (let e = el; e; e = e.parentElement) { const c = kanal(getComputedStyle(e).backgroundColor); if (c.length && c[3] !== 0) return c; } return [255, 255, 255]; };
+        const buruk = [...document.querySelectorAll('#isi-analisis *')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !el.closest('option, [disabled]') && el.getClientRects().length)
+          .filter((el) => { const [a, b] = [lum(kanal(getComputedStyle(el).color)), lum(latar(el))].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05) < 4.5; }).map((el) => el.textContent.trim().slice(0, 30));
+        const st = window.__spectra.tileset.style;
+        return { buruk, warna: !!st?.color?.evaluateColor && !st.style?.color?.conditions, angka: document.querySelector('[data-uji="angka-utama"]')?.textContent };
+      });
+      cek(`panel Analisis (${t}): kontras >= 4,5:1, angka berentang, pewarnaan bertahan`, !r.buruk.length && r.angka?.trim() === '3 (2–4)' && r.warna, JSON.stringify(r));
+    }
+    cek('panel Analisis: tanpa galat halaman', !log.galat.length, log.galat.join('|'));
+    await browser.close();
+  }
+
   // 4. Fallback: domain Esri diblokir -> tetap jalan, tanpa galat halaman
   {
     const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--ignore-gpu-blocklist', ...ARGS] });

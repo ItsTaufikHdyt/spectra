@@ -11,6 +11,7 @@ Paging memakai sortBy=fid agar urutan halaman stabil (server: PagingIsTransactio
 from __future__ import annotations
 
 import json
+import time
 
 import shapely
 
@@ -81,6 +82,8 @@ class Wfs(Source):
             params["sortBy"] = sort_by
         pages, start, matched = [], 0, None
         for n in range(MAX_PAGES):
+            if n:
+                time.sleep(self.cfg.get("jeda_s", 0))  # hormati server
             page = json.loads(run.fetch(self.cfg["url"], {**params, "startIndex": str(start)}, f"page_{n:04d}.json"))
             pages.append(page)
             got = len(page.get("features") or [])

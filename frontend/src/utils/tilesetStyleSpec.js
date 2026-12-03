@@ -4,10 +4,9 @@
 
 /**
  * Pengali warna bangunan per tema (Cesium3DTileStyle.color mengalikan warna material).
- * Gelap: tanpa gaya (material apa adanya). Terang: bangunan digelapkan agar kontras di atas peta terang.
- * Nilai terang disetel secara visual (STATUS/spesifikasi §7).
+ * Kedua tema tanpa gaya (material apa adanya, tampak putih): keputusan pemilik 2026-11-29.
  */
-export const BUILDING_STYLE_COLOR = Object.freeze({ gelap: null, terang: '#7C8E9C' });
+export const BUILDING_STYLE_COLOR = Object.freeze({ gelap: null, terang: null });
 
 const isCondition = (c) => Array.isArray(c) && c.length === 2 && typeof c[0] === 'string' && typeof c[1] === 'string';
 

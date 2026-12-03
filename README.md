@@ -28,6 +28,18 @@ cd frontend && npm test && npm run build ; backend/.venv/bin/pytest backend -q
 Frontend memuat 3D Tiles dari `frontend/public/tiles/` (data, tidak ada di repo): tanpa data itu peta tampil tetapi tanpa bangunan. Cara mengisinya ada di tabel di bawah.
 Konfigurasi basis data pipeline: salin `data-pipeline/.env.example` ke `data-pipeline/.env` (di-ignore git) dan isi sandi acak; **jangan commit `.env`**.
 
+## Analisis spasial (bangunan terdampak)
+Tab "Analisis" di `/peta`. Butuh PostGIS dev berisi data bangunan; hasil hanya tampil untuk umum setelah **diverifikasi admin**.
+```
+data-pipeline/docker/db.sh naik && data-pipeline/.venv/bin/python data-pipeline/db/migrate.py
+cd backend
+.venv/bin/python -m app.analisis.katalog            # sinkron katalog geoportal (baca saja)
+.venv/bin/python -m app.analisis.antrean semua      # ambil tiap lapisan menjadi versi
+.venv/bin/python -m app.analisis.admin              # bantuan: verifikasi kategori, arti kelas (dijalankan pemilik)
+```
+Mode admin di panel memakai `SPECTRA_ADMIN_TOKEN` (`backend/.env`, minimal 32 karakter; kosong = tulis ditolak). Pekerja antrean ikut backend (`ANALISIS_PEKERJA=false` mematikan; `ANALISIS_CEK_OTOMATIS` bawaan `false`).
+**Jangan buka ke jaringan** sebelum autentikasi sungguhan (STATUS.md).
+
 ## Data yang tidak ada di repo dan cara mendapatkannya
 Semua folder ini di-ignore git; tiap folder punya `README.md` berisi isi, asal, struktur, cara membuat ulang, cara memeriksa keutuhan, dan aturannya.
 

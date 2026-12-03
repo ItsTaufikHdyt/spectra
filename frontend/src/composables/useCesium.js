@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue';
 import * as Cesium from 'cesium';
+import { stabilkanKamera } from './stabilkanKamera';
 
 // Instance Cesium Viewer disimpan di shallowRef agar tidak terkena deep proxy Vue
 export const viewer = shallowRef(null);
@@ -46,6 +47,8 @@ export function useCesium() {
     });
     // Simpan segera agar destroyViewer() tetap bisa melepasnya bila langkah berikut gagal.
     viewer.value = v;
+
+    stabilkanKamera(v); // tanpa ini peta diam bisa terus dirender pada orientasi tertentu
 
     // Resolusi, anti-aliasing, dan efek visual diatur per "Mode tampilan" (useRenderQuality.js).
     v.scene.globe.depthTestAgainstTerrain = true;

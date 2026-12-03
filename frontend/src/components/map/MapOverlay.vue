@@ -35,10 +35,24 @@
           <path d="M10 17.5L7 10h6z" fill="currentColor" opacity="0.55" />
         </svg>
       </button>
-      <button type="button" class="map-btn rounded-xl border border-bontang-line bg-bontang-panel shadow-md" aria-label="Tampilkan seluruh kota" title="Tampilkan seluruh kota" :disabled="!tilesetRef" @click="zoomToKota">
+      <button type="button" class="map-btn rounded-xl border border-bontang-line bg-bontang-panel shadow-md" aria-label="Tampilkan seluruh kota" title="Tampilkan seluruh kota" :disabled="!kelurahanList.length" @click="zoomToKota">
         <UiIcon name="city" />
       </button>
     </div>
+
+    <ChipPewarnaan class="absolute left-3 right-16 top-16" />
+    <!-- Satu-satunya wilayah yang mengumumkan pemberitahuan analisis (chip tampil di dua tempat). -->
+    <p role="status" class="sr-only">{{ analisisStore.pemberitahuan }}</p>
+
+    <!-- Petunjuk kecil (bukan kartu modal): hilang setelah ada kelurahan yang menyala. -->
+    <p
+      v-if="belumAdaBangunan"
+      data-uji="petunjuk-aset"
+      class="pointer-events-auto absolute bottom-10 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-bontang-line bg-bontang-panel/95 py-1 pl-3 pr-1 text-small shadow-md"
+    >
+      <span>Bangunan 3D belum dinyalakan</span>
+      <button type="button" class="shrink-0 rounded-lg bg-bontang-accent px-2 py-0.5 font-semibold text-bontang-accent-ink" @click="emit('bukaAset')">Buka panel Aset 3D</button>
+    </p>
 
     <!-- Skala dan koordinat -->
     <div class="absolute left-3 bottom-10 flex flex-col items-start gap-1.5">
@@ -59,6 +73,8 @@
 </template>
 
 <script setup>
+import ChipPewarnaan from '@/components/analisis/ChipPewarnaan.vue';
+import { useAnalisisStore } from '@/stores/analisisStore';
 import { computed } from 'vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { use3DTiles } from '@/composables/use3DTiles';
@@ -69,8 +85,11 @@ const VIEW_MODES = [
   { id: 'atas', label: 'Atas', title: 'Menghadap lurus ke bawah (bukan peta 2D)' }
 ];
 const { zoomIn, zoomOut, resetNorth, setViewMode } = useMapControls();
-const { tilesetRef, zoomToKota } = use3DTiles();
+const emit = defineEmits(['bukaAset']);
+const { kelurahanList, zoomToKota, statusKel, kemajuan } = use3DTiles();
+const belumAdaBangunan = computed(() => kelurahanList.value.length > 0 && !Object.keys(statusKel.value).length && !kemajuan.value);
 const mode = computed(() => (pitchDeg.value < -80 ? 'atas' : '3d'));
+const analisisStore = useAnalisisStore();
 </script>
 
 <style scoped>

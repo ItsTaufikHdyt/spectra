@@ -91,8 +91,8 @@ const snapshot = (tileset) => {
   };
 };
 
-/** Pasang mode debug (aman dipanggil ulang). Panggil setelah tileset dimuat (boleh null). */
-export const setupPerfDebug = (tileset) => {
+/** Pasang mode debug (aman dipanggil ulang). `ambilTileset` mengembalikan salah satu tileset kelurahan yang sedang menyala (atau null). */
+export const setupPerfDebug = (ambilTileset = () => null) => {
   if (!isPerfDebug || !isAlive()) return;
   const v = viewer.value;
   v.scene.debugShowFramesPerSecond = true;
@@ -101,9 +101,10 @@ export const setupPerfDebug = (tileset) => {
   removePostRender = v.scene.postRender.addEventListener(() => {
     frames++;
   });
-  window.__spectraPerf = () => (isAlive() ? snapshot(tileset) : null);
+  window.__spectraPerf = () => (isAlive() ? snapshot(ambilTileset()) : null);
   // Hanya mode debug: akses langsung untuk eksperimen di konsol (jangan dipakai kode aplikasi).
-  window.__spectra = { viewer: v, tileset };
+  window.__spectra = { viewer: v, get tileset() { return ambilTileset(); } };
+  const tileset = ambilTileset();
   if (modes.has('inspector') && tileset && !v.cesium3DTilesInspector) {
     v.extend(Cesium.viewerCesium3DTilesInspectorMixin);
     v.cesium3DTilesInspector.viewModel.tileset = tileset;

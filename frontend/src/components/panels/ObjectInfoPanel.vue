@@ -32,6 +32,8 @@
       </button>
     </header>
 
+    <ProfilBangunan v-if="idBangunan" :key="idBangunan" :id="idBangunan" />
+
     <!-- Atribut bangunan -->
     <section aria-labelledby="judul-atribut" class="space-y-2">
       <h3 id="judul-atribut" class="text-small font-semibold text-bontang-muted">{{ selected.source ? 'Atribut fitur' : 'Atribut bangunan' }}</h3>
@@ -115,6 +117,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import ProfilBangunan from '@/components/analisis/ProfilBangunan.vue';
 import { useObjectStore } from '@/stores/objectStore';
 import { ATTRIBUTE_KEYS } from '@/services/buildingAttributes';
 import { pickFirst } from '@/utils/tileMeta';
@@ -122,6 +125,11 @@ import { formatDegrees, formatNumber, formatWithUnit } from '@/utils/format';
 
 const objectStore = useObjectStore();
 const selected = computed(() => objectStore.selectedObject);
+// Profil bahaya hanya untuk bangunan ber-ID resmi (bukan fitur layer geoportal).
+const idBangunan = computed(() => {
+  const s = selected.value;
+  return !s?.source && /^BTG-BLD-\d{6}$/.test(s?.identity.id ?? '') ? s.identity.id : null;
+});
 
 const displayName = computed(() => {
   const name = objectStore.attributes ? pickFirst(objectStore.attributes, ATTRIBUTE_KEYS.name) : undefined;

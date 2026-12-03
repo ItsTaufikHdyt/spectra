@@ -20,7 +20,7 @@ spectra/
 │                    #   parser → PostGIS → CityJSONSeq → tyler (Docker) → processed/3dtiles/ → 04_build_master.py
 ├── backend/         # FastAPI (ADR-005). Saat ini: layer geoportal (WFS/CSW). Atribut bangunan, PostGIS, simulasi: direncanakan
 ├── scripts/         # ekspor_aset_desain/: paket aset untuk desainer (hanya membaca repo, menulis di luar repo)
-├── docs/            # remote-layers.md, simulation-contract.md, adr/ (ADR-001–006), audit/
+├── docs/            # remote-layers.md, simulation-contract.md, adr/ (ADR-001–008), rencana/, audit/
 ├── STATUS.md        # Status implementasi (sumber kebenaran)
 ├── AGENTS.md        # Dokumen ini
 └── PRD.md           # PRD & arsitektur
@@ -43,7 +43,7 @@ spectra/
 | `npm run build` | Build produksi ke `dist/`. **Jalankan untuk verifikasi.** |
 | `npm run preview` | Pratinjau hasil build. |
 
-Tes frontend: `npm test` (`node --test`, 41 tes untuk helper murni, kontrak simulasi, mode tampilan, deteksi GPU, tema, koordinat, waktu WITA). Uji browser: `npm run test:browser` (lihat `frontend/tests/browser/README.md`). Linter belum ada.
+Tes frontend: `npm test` (`node --test`, 58 tes untuk helper murni, kontrak simulasi, mode tampilan, deteksi GPU, tema, koordinat, waktu WITA, analisis). Uji browser: `npm run test:browser` (lihat `frontend/tests/browser/README.md`). Linter belum ada.
 Verifikasi utama = `npm run build` + `npm test` + cek akses HTTP aset.
 
 ### Data Pipeline
@@ -91,6 +91,12 @@ Skrip yang ada: `04_build_master.py` (stdlib), serta skrip GeoJSON dan sumber da
 | `backend/.venv/bin/uvicorn app.main:app --app-dir backend --port 8100` | Jalankan API di `http://127.0.0.1:8100/api` (satu worker). Vite mem-proxy `/api` ke sini. |
 | `./dev.sh` (root repo) | Jalankan backend (:8100) dan frontend (:3000) bersamaan; cek prasyarat dan port; Ctrl+C menghentikan keduanya. `SPECTRA_API_PORT`/`SPECTRA_WEB_PORT` mengganti port. |
 | `backend/.venv/bin/pytest backend -q` | Tes backend (tanpa jaringan; sumber terkini diuji dengan fixture di `backend/tests/fixtures/`). |
+
+**Analisis spasial (di dev; skema `analisis`, migrasi 0006–0013, `backend/app/analisis/`).** `backend/.venv/bin/python -m app.analisis.katalog` (dari `backend/`) menyinkronkan katalog CSW/WFS geoportal ke `analisis.lapisan` dan `analisis.nama_wilayah` (idempoten; hanya operasi baca). Lapisan baru berstatus **usulan** sampai diverifikasi; zona berkelas (Rawan Banjir, Karhutla, Longsor) tidak boleh dipakai sebelum `pemetaan_kelas` dikonfirmasi (`aturan.py`). Nama baku wilayah = Batas Kelurahan geoportal; semua pencocokan nama lewat `analisis.nama_wilayah`. Tabel bangunan dan tile tidak diubah oleh analisis (ADR-006). `python -m app.analisis.antrean semua|inventaris|jalan` mengambil lapisan menjadi versi (`analisis.versi_lapisan`/`fitur`, data lama tidak ditimpa; hanya versi `status='aktif'` yang boleh dipakai; versi yang turun >50% `ditahan` sampai `antrean terima|tolak`; menjadi `usang` bila disusul). Arti kelas dan verifikasi kategori: `python -m app.analisis.admin` (dijalankan pemilik, bukan agen); backend menjalankan pekerja antrean yang sama (`ANALISIS_PEKERJA=false` mematikan; `ANALISIS_CEK_OTOMATIS` bawaan `false`). Perhitungan di `hitung.py`/`gabungan.py` (toleransi 0,0005 × skala; hasil `draf`). Tes Tahap 2-3 memakai PostGIS dev dengan rollback (dilewati bila mati). **Sebelum melanjutkan, baca `docs/rencana/analisis-spasial.md`** (aturan tetap, keputusan, catatan tiap tahap, Tahap 5b); keputusan arsitektur di `docs/adr/ADR-008-analisis-spasial.md` (draf).
+
+**API analisis (`/api/analisis/*`, `analisis/api.py`).** Publik hanya data terverifikasi (lainnya 404; hasil yang pernah terverifikasi lalu ditarik: `status: "sedang diperbarui"` tanpa angka, plus `pengganti` bila ada). `objek`/`warna`/`csv` memuat **semua** objek dengan penanda `di_atas_ambang` (ambang tidak menyaring). Penarikan berlaku seketika (tidak lewat antrean); verifikasi yang barisnya terkunci menjawab 202 + `GET /antrean/{id}`; endpoint tulis/verifikasi memakai `Authorization: Bearer $SPECTRA_ADMIN_TOKEN` (`backend/.env`; kosong = ditolak 503; < 32 karakter = backend menolak start; jangan dicetak atau di-log). Aturan ditolak = HTTP 422; proses antre/gagal = status tanpa angka. Ringkasan dibaca dari `analisis.ringkasan` (migrasi 0012), dihitung di akhir proses. Token ini sementara (hutang autentikasi). **Blocker deployment:** `/api/layers*` dan `/api/sources/inspect` tanpa autentikasi; jangan buka ke jaringan (STATUS.md).
+
+**Panel Analisis (frontend, tab di panel kanan `/peta`).** `components/analisis/`, `stores/analisisStore.js`, helper murni `utils/analisis.js` (warna, legenda, keterangan wajib; diuji `npm test`). Aturan: jumlah bangunan selalu bersama rentang; warna asli hanya untuk yang tidak bersinggungan (di bawah ambang berwarna sendiri); hasil yang ditarik tampil "Sedang diperbarui" tanpa angka; pewarnaan hanya lewat `setAnalisisStyle` (`tilesetStyle.js`, lookup `Map`, **tanpa ekspresi berisi daftar ID**); token admin hanya di `sessionStorage` dan header `Authorization`. Uji browser: `frontend/tests/browser/uji_analisis.cjs` (butuh basis data salinan, lihat README-nya).
 
 **Statistik homepage (`GET /api/statistik`, `backend/app/statistik.py`).** Angka ringkas dari PostGIS (`core.registri_id`, `core.bangunan`, `staging.bangunan_impor`) dan data batas administratif (nama/kecamatan kelurahan); query ditulis di kode, tidak ada angka tetap. Cache memori 10 menit; DB mati -> cache lama `stale=true` atau `tersedia=false` tanpa angka. Dipakai `statistikStore` di homepage. Venv backend butuh `psycopg` (sudah di `requirements.txt`).
 
@@ -178,6 +184,8 @@ Skrip yang ada: `04_build_master.py` (stdlib), serta skrip GeoJSON dan sumber da
 - **Render (`requestRenderMode`):** perubahan visual yang tidak memicu render otomatis (toggle layer, warna/opasitas, highlight,
   layer geoportal, simulasi) WAJIB memanggil `requestRender()` dari `useCesium.js`. Mode tampilan (Hemat/Seimbang/Kualitas)
   diatur di `utils/displayModes.js` dan diterapkan oleh `useRenderQuality.js`.
+- **Diam harus 0 frame** (diuji `uji_tata_letak.cjs`, pose pemicu). `composables/stabilkanKamera.js` membuang derau pembulatan orientasi pada `scene.preUpdate`: tanpa itu, di Cesium 1.146.0 peta diam bisa terus dirender pada orientasi tertentu (getter `camera.heading` dipanggil tiap tick untuk pendengar `camera.changed`, termasuk bawaan `viewer.entities`). **Jangan menimpa metode privat Cesium** (`_...`); periksa modul itu saat upgrade.
+- **Bangunan 3D dimuat per kelurahan, dinyalakan pengguna (panel kiri "Aset 3D", `components/panels/Aset3dPanel.vue`).** Saat `/peta` dibuka TIDAK ada tileset di scene dan tidak ada request `/tiles/` selain `master-tileset.json` (hanya untuk daftar kelurahan). `use3DTiles`: `muatDaftar()`, `nyalakan(slug)` (`/tiles/<slug>/tileset.json`, lazy), `matikan(slug)` (lepas dari scene + `destroy()`), `nyalakanBanyak` (maks. 3 paralel), `bukaKelurahan(slug)` (nyalakan + terbang; dipakai `?kelurahan=`, pencarian, klik kotak ikhtisar). Gaya tema/analisis dipasang `tilesetStyle.js` ke SEMUA tileset yang menyala (satu gaya bersama). Pilihan terakhir di `localStorage` (`utils/aset3d.js`) hanya ditawarkan lewat tombol "Pulihkan", tidak dimuat otomatis. `window.__spectra.tileset` (mode `?debug=perf`) = salah satu tileset yang menyala, atau null; uji browser yang butuh bangunan menekan "Nyalakan semua" dulu. Uji: `frontend/tests/browser/uji_aset3d.cjs`.
 - **Nama kelurahan** diturunkan dari slug folder di URL konten (`/tiles/<slug>/...`) lewat `utils/tileMeta.js`.
 
 ---

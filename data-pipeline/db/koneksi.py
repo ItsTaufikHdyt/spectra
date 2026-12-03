@@ -28,13 +28,18 @@ def baca_env(path: Path = ENV_FILE) -> dict[str, str]:
     return nilai
 
 
-def buka_koneksi(*, autocommit: bool = False) -> psycopg.Connection:
+def parameter() -> dict:
+    """Argumen psycopg.connect dari konfigurasi (dipakai juga oleh pool backend)."""
     cfg = baca_env()
     hilang = [k for k in WAJIB if not cfg.get(k)]
     if hilang:
         raise RuntimeError(f"Konfigurasi database kurang ({', '.join(hilang)}). Salin .env.example ke .env lalu isi sandi.")
-    return psycopg.connect(
+    return dict(
         host=cfg["SPECTRA_DB_HOST"], port=int(cfg["SPECTRA_DB_PORT"]), dbname=cfg["SPECTRA_DB_NAME"],
-        user=cfg["SPECTRA_DB_USER"], password=cfg["SPECTRA_DB_PASSWORD"], autocommit=autocommit,
+        user=cfg["SPECTRA_DB_USER"], password=cfg["SPECTRA_DB_PASSWORD"],
         connect_timeout=10,
     )
+
+
+def buka_koneksi(*, autocommit: bool = False) -> psycopg.Connection:
+    return psycopg.connect(**parameter(), autocommit=autocommit)

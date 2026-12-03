@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3 text-body">
     <!-- Peta dasar -->
-    <UiCard title="Peta dasar">
+    <UiCard title="Peta dasar" collapsible>
       <div role="group" aria-label="Peta dasar" class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-bontang-ink border border-bontang-line">
         <button
           v-for="b in BASEMAP_CHOICES"
@@ -24,8 +24,11 @@
     <!-- Mode tampilan: Hemat / Seimbang / Kualitas -->
     <UiCard title="Mode tampilan" collapsible><DisplaySettings /></UiCard>
 
+    <!-- Bangunan 3D dimuat per kelurahan (lazy), dinyalakan pengguna -->
+    <UiCard id="kartu-aset3d" title="Aset 3D" collapsible><Aset3dPanel /></UiCard>
+
     <!-- Lapisan -->
-    <UiCard title="Lapisan">
+    <UiCard title="Lapisan" collapsible>
       <ul class="rounded-lg border border-bontang-line divide-y divide-bontang-line">
         <li v-for="row in LAYER_ROWS" :key="row.id" class="flex items-start justify-between gap-3 p-3">
           <div>
@@ -63,48 +66,20 @@
     <!-- Layer dari geoportal (WFS/CSW lewat backend) -->
     <UiCard id="kartu-geoportal" title="Data geoportal" collapsible><GeoportalPanel /></UiCard>
 
-    <!-- Navigasi -->
-    <UiCard :title="`Navigasi${kelurahanList.length ? ' · ' + formatNumber(kelurahanList.length) + ' kelurahan' : ''}`" collapsible :start-open="false">
-      <button
-        type="button"
-        :disabled="!tilesetRef"
-        class="w-full px-3 py-2 rounded-lg border border-bontang-edge font-medium hover:bg-bontang-raised disabled:opacity-50 disabled:cursor-not-allowed"
-        @click="goToKota"
-      >
-        Tampilkan seluruh kota
-      </button>
-      <ul v-if="kelurahanList.length" class="max-h-56 overflow-y-auto rounded-lg border border-bontang-line py-1">
-        <li v-for="k in kelurahanList" :key="k.slug">
-          <button
-            type="button"
-            class="w-full text-left px-3 py-1.5 border-l-2 hover:bg-bontang-raised"
-            :class="activeSlug === k.slug ? 'border-bontang-accent bg-bontang-raised' : 'border-transparent'"
-            :aria-current="activeSlug === k.slug ? 'location' : undefined"
-            @click="goToKelurahan(k.slug)"
-          >
-            {{ k.name }}
-          </button>
-        </li>
-      </ul>
-      <p v-else-if="!loadError" class="text-small text-bontang-muted">Daftar kelurahan muncul setelah model 3D dimuat.</p>
-    </UiCard>
-
     <!-- Simulasi: daftar dari registry src/simulations/ -->
     <UiCard title="Simulasi" collapsible><SimulationPanel /></UiCard>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue';
 import { useMapStore } from '@/stores/mapStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { BASEMAPS } from '@/config/basemaps';
 import { BASEMAP_AUTO } from '@/utils/theme';
-import { use3DTiles } from '@/composables/use3DTiles';
 import { useVectorLayers } from '@/composables/useVectorLayers';
-import { formatNumber } from '@/utils/format';
 import SimulationPanel from '@/components/simulation/SimulationPanel.vue';
 import GeoportalPanel from '@/components/panels/GeoportalPanel.vue';
+import Aset3dPanel from '@/components/panels/Aset3dPanel.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import DisplaySettings from '@/components/panels/DisplaySettings.vue';
 
@@ -113,7 +88,6 @@ const BASEMAP_CHOICES = [{ id: BASEMAP_AUTO, label: 'Otomatis' }, ...BASEMAPS.ma
 
 // Toggle layer; `flag` = nama state di mapStore.
 const LAYER_ROWS = [
-  { id: 'bangunan', flag: 'is3DTilesActive', label: 'Bangunan 3D', note: 'LOD2, 15 kelurahan. Dari jauh tampil sebagai kotak kelurahan.' },
   { id: 'kelurahan', flag: 'isKelurahanActive', label: 'Batas kelurahan', note: 'Garis tebal.' },
   { id: 'rt', flag: 'isRtActive', label: 'Batas RT', note: 'Termasuk RT di pulau. Dimuat saat dinyalakan.' },
   { id: 'sungai', flag: 'isSungaiActive', label: 'Sungai dan drainase', note: 'Sungai biru; drainase hijau toska.' }
@@ -126,20 +100,7 @@ const UPCOMING_LAYERS = [
 
 const themeStore = useThemeStore();
 const mapStore = useMapStore();
-const { tilesetRef, kelurahanList, loadError, zoomToKota, flyToKelurahan } = use3DTiles();
 const { layerErrors } = useVectorLayers();
 
-const rowError = (id) => (id === 'bangunan' ? loadError.value : layerErrors.value[id]);
-
-// Penanda tujuan navigasi terakhir (bukan lokasi kamera sebenarnya).
-const activeSlug = ref('bontang_kuala');
-
-const goToKota = () => {
-  activeSlug.value = null;
-  zoomToKota();
-};
-const goToKelurahan = (slug) => {
-  activeSlug.value = slug;
-  flyToKelurahan(slug);
-};
+const rowError = (id) => layerErrors.value[id];
 </script>

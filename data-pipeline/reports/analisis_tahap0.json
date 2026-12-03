@@ -1,0 +1,3253 @@
+{
+ "dibuat_pada": "2026-11-26T02:01:44+00:00",
+ "durasi_detik": 383,
+ "katalog": {
+  "jumlah": 25,
+  "lapisan_tidak_ditemukan": [],
+  "tanpa_abstrak": [
+   "Banjir Kota Bontang Tahun 2025",
+   "Rawan Banjir",
+   "Rawan Kebakaran Hutan dan Lahan",
+   "Rawan Tanah Longsor"
+  ],
+  "tanpa_date_stamp": [],
+  "tanpa_skala_di_metadata": 25,
+  "judul_ganda": [
+   "Peta Kolam Kota Bontang"
+  ],
+  "record": [
+   {
+    "id": "91f1748d-bbeb-46ee-95d7-0f602e8409ff",
+    "judul": "Banjir Kota Bontang Tahun 2023",
+    "layer": [
+     "geonode:banjir_ar_25k_2023_final"
+    ],
+    "date_stamp": "2026-09-15T05:29:26Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2023",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.43790301660383,
+     0.03467077744509319,
+     117.51880975400849,
+     0.19744881759645688
+    ]
+   },
+   {
+    "id": "531641b9-e35c-4ab9-ac44-331c1661a096",
+    "judul": "Batas RT Kota Bontang",
+    "layer": [
+     "geonode:batas_administrasi_kelurahan_rt_08062026"
+    ],
+    "date_stamp": "2026-09-15T05:30:59Z",
+    "abstrak": "Batas adminsitrasi RT Kota Bontang hasil perbaikan melalui proses delineasi citra LiDAR dari data sebelumnya yang bersumber dari RTRW Kota Bontang Tahun 20219",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38833237134192,
+     0.022490517807049498,
+     117.56585813356742,
+     0.2060137602627646
+    ]
+   },
+   {
+    "id": "cbcda8fb-ae6f-4cf5-a8b9-d8f9b53d959a",
+    "judul": "Banjir Kota Bontang Tahun 2024",
+    "layer": [
+     "geonode:banjir_ar_25k_2024_final"
+    ],
+    "date_stamp": "2026-09-15T05:29:39Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2024",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.4476653145118,
+     0.03467077744509319,
+     117.51880975400849,
+     0.19744855585016072
+    ]
+   },
+   {
+    "id": "9c18cbfd-4479-4e00-b39a-b8393859bb4c",
+    "judul": "Banjir Kota Bontang Tahun 2025",
+    "layer": [
+     "geonode:banjir_ar_25k_890c6bb9af555d3221c4e453f9f5e32e"
+    ],
+    "date_stamp": "2026-09-15T05:29:51Z",
+    "abstrak": "No abstract provided",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.43635996697004,
+     0.029837203258404933,
+     117.51867607187972,
+     0.19744885843993534
+    ]
+   },
+   {
+    "id": "e6777672-2f93-41f4-835f-5b9fa82f8a98",
+    "judul": "Status Jalan Kota Bontang",
+    "layer": [
+     "geonode:jalan_ln_rdtr"
+    ],
+    "date_stamp": "2026-09-15T05:31:19Z",
+    "abstrak": "Peta status jaringan jalan Kota Bontang berdasarkan RDTR Kota Bontang",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38774908546388,
+     0.01753498760735046,
+     117.53451725398897,
+     0.19902425839403295
+    ]
+   },
+   {
+    "id": "842e85a6-49de-4311-b3b3-914af89280e2",
+    "judul": "Rawan Banjir",
+    "layer": [
+     "geonode:rwnbanjir_ar_25k"
+    ],
+    "date_stamp": "2026-09-15T05:33:35Z",
+    "abstrak": "No abstract provided",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38834847006413,
+     0.021143347315220263,
+     117.56564870681028,
+     0.20733329331452313
+    ]
+   },
+   {
+    "id": "75f64bb5-00cc-47fc-8254-ce9fb06eb8f0",
+    "judul": "Rawan Kebakaran Hutan dan Lahan",
+    "layer": [
+     "geonode:kebakaranhutla_ar_10k"
+    ],
+    "date_stamp": "2026-09-15T05:31:39Z",
+    "abstrak": "No abstract provided",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38833476473697,
+     0.021183324620999363,
+     117.56537896638505,
+     0.2060940866675314
+    ]
+   },
+   {
+    "id": "b4d7b0d8-0211-41ea-bde4-1057ba9ff2fa",
+    "judul": "Rawan Tanah Longsor",
+    "layer": [
+     "geonode:tanahlongsor_ar_10k"
+    ],
+    "date_stamp": "2026-09-15T05:34:12Z",
+    "abstrak": "No abstract provided",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38846024252162,
+     0.02253815099336314,
+     117.56535887681034,
+     0.20592505857296706
+    ]
+   },
+   {
+    "id": "c8dcf3fb-e6b4-4348-8ce8-3cb141b5be10",
+    "judul": "Sebaran Klinik di Kota Bontang",
+    "layer": [
+     "geonode:klinik_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:32:10Z",
+    "abstrak": "Lokasi klinik di Kota Bontang",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.46228217971937,
+     0.12905725990241332,
+     117.49319804999062,
+     0.14012728431399
+    ]
+   },
+   {
+    "id": "7b114ec7-feb1-4e65-bcf2-f6590b549347",
+    "judul": "Sebaran Sarana Ibadah Kota Bontang",
+    "layer": [
+     "geonode:saranaibadah_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:33:47Z",
+    "abstrak": "Sarana Ibadah Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.44945669509515,
+     0.03234785025784027,
+     117.51783670808904,
+     0.19346653278506992
+    ]
+   },
+   {
+    "id": "bf59ae80-c978-48f5-84fa-319f6e852a02",
+    "judul": "Sebaran Unit Transfusi Darah Kota Bontang",
+    "layer": [
+     "geonode:unittransfusidarah_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:34:25Z",
+    "abstrak": "Sebaran Bangunan Unit Transfusi Darah Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.47506932854282,
+     0.13294341766848852,
+     117.47508730180976,
+     0.1329615120168384
+    ]
+   },
+   {
+    "id": "720fcf9d-ed59-4a3a-a287-63145f5ad490",
+    "judul": "Peta Kolam Kota Bontang",
+    "layer": [
+     "geonode:kolam_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:32:35Z",
+    "abstrak": "Kolam Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.43761664121662,
+     0.03151004561572283,
+     117.50072869984194,
+     0.18428962389715273
+    ]
+   },
+   {
+    "id": "1641b78d-24ce-42ce-9434-dcbfe7500984",
+    "judul": "Peta Bangunan Pemerintahan Kota Bontang",
+    "layer": [
+     "geonode:pemerintahan_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T10:31:08Z",
+    "abstrak": "Bangunan Pemerintahan Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.44392325741887,
+     0.06836344183977736,
+     117.51652342598936,
+     0.1963918315056597
+    ]
+   },
+   {
+    "id": "d44c451f-b05c-42eb-8d52-dd5c53b23861",
+    "judul": "Banjir Kota Bontang Tahun 2019 - 2020",
+    "layer": [
+     "geonode:banjir_ar_25k_2019_2020_final"
+    ],
+    "date_stamp": "2026-09-15T05:28:53Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2019 - 2020",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.44302546292415,
+     0.11708111672634465,
+     117.5149942088572,
+     0.1984286428335976
+    ]
+   },
+   {
+    "id": "93c7cf91-f7a0-4354-a3ef-3dfa8598aa30",
+    "judul": "Banjir Kota Bontang Tahun 2021",
+    "layer": [
+     "geonode:banjir_ar_25k_2021_final"
+    ],
+    "date_stamp": "2026-09-15T05:29:04Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2021",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.44678326759335,
+     0.11708097407106745,
+     117.52265181485164,
+     0.19297542222384315
+    ]
+   },
+   {
+    "id": "64bf07f7-bc0c-4afe-9d62-1003d19cd5d2",
+    "judul": "Sebaran Posyandu di Kota Bontang",
+    "layer": [
+     "geonode:posyandu_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:32:52Z",
+    "abstrak": "Lokasi posyandu di Kota Bontang berdasarkan hasil survei lapangan",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.41349985191441,
+     0.031674828165131175,
+     117.5298697514331,
+     0.19211402359056357
+    ]
+   },
+   {
+    "id": "cd3d72a1-d071-4107-ab7c-08a341317406",
+    "judul": "Banjir Kota Bontang Tahun 2022",
+    "layer": [
+     "geonode:banjir_ar_25k_2022_final"
+    ],
+    "date_stamp": "2026-09-15T05:29:16Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.44882265324078,
+     0.11073150094254529,
+     117.5181891603921,
+     0.19765996176472805
+    ]
+   },
+   {
+    "id": "d52667de-847b-4a63-96f4-285a863224b6",
+    "judul": "Peta Kolam Kota Bontang",
+    "layer": [
+     "geonode:kolam_ar_5k"
+    ],
+    "date_stamp": "2026-09-15T10:39:47Z",
+    "abstrak": "Kolam Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.43739607579178,
+     0.03145360185232845,
+     117.50086290142133,
+     0.18505168838529162
+    ]
+   },
+   {
+    "id": "0dd62b7e-e01c-4305-b96a-524832c96d02",
+    "judul": "Sebaran Puskesmas di Kota Bontang",
+    "layer": [
+     "geonode:puskesmas_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:33:04Z",
+    "abstrak": "Lokasi puskesmas di Kota Bontang",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.4498925569966,
+     0.05156506231741912,
+     117.49015055068487,
+     0.16931479303341476
+    ]
+   },
+   {
+    "id": "b6f2762d-aadc-43cf-ab59-2730b777a888",
+    "judul": "Banjir Kota Bontang Awal Tahun 2026",
+    "layer": [
+     "geonode:banjir_ar_25k_delineasi2026"
+    ],
+    "date_stamp": "2026-09-15T05:30:03Z",
+    "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Awal Tahun 2026",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.43635996698504,
+     0.029837202874365466,
+     117.5186760798268,
+     0.19770514908151537
+    ]
+   },
+   {
+    "id": "5e6873ba-d049-4435-af59-909134f3ea0e",
+    "judul": "Sebaran Bangunan Puskeswan Kota Bontang",
+    "layer": [
+     "geonode:puskeswan_ar_5k"
+    ],
+    "date_stamp": "2026-09-15T05:33:14Z",
+    "abstrak": "Sebaran Bangunan Puskeswan Kota Bontang Tahun 2022",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.45191604660359,
+     0.13934832843850387,
+     117.45212346778293,
+     0.13953592087491926
+    ]
+   },
+   {
+    "id": "d57a7d6d-94a4-44b9-a792-b798e7e2caa9",
+    "judul": "Batas Kecamatan Kota Bontang",
+    "layer": [
+     "geonode:batas_administrasi_kecamatan_13072026"
+    ],
+    "date_stamp": "2026-09-15T05:30:19Z",
+    "abstrak": "Batas administrasi kecamatan Kota Bontang hasil perbaikan melalui proses delineasi citra LiDAR dari data sebelumnya yang bersumber dari RTRW Kota Bontang Tahun 2019",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38833524016448,
+     0.02249117320589242,
+     117.56586098338265,
+     0.20601442146879745
+    ]
+   },
+   {
+    "id": "524c22e2-84f4-46eb-9895-9dc6e9888afb",
+    "judul": "Sungai Kota Bontang",
+    "layer": [
+     "geonode:sungai_ln_5k"
+    ],
+    "date_stamp": "2026-11-02T02:11:39Z",
+    "abstrak": "Peta sungai dengan sumber data dari Dinas Pekerjaan Umum dan Penataan Ruang Kota Bontang yang dilakukan perbaikan topologi melalui delineasi berdasarkan citra LiDAR",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.42801366938922,
+     0.030857282455290257,
+     117.51735982177402,
+     0.20601335594676426
+    ]
+   },
+   {
+    "id": "9847caf8-3c9c-4f56-851c-69c734878b34",
+    "judul": "Batas Kelurahan Kota Bontang",
+    "layer": [
+     "geonode:batas_administrasi_kelurahan_0906202604e2ca2ef6fa"
+    ],
+    "date_stamp": "2026-09-15T05:30:36Z",
+    "abstrak": "Batas administrasi kelurahan Kota Bontang hasil perbaikan melalui proses delineasi citra LiDAR dari data sebelumnya yang bersumber dari RTRW Kota Bontang Tahun 2019",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.38833380575332,
+     0.022490845506426015,
+     117.56585955847518,
+     0.2060140908657353
+    ]
+   },
+   {
+    "id": "5635c86f-9792-4bb6-a1c1-44760969de09",
+    "judul": "Sebaran Rumah Sakit di Kota Bontang",
+    "layer": [
+     "geonode:rumahsakit_pt_5k"
+    ],
+    "date_stamp": "2026-09-15T05:33:24Z",
+    "abstrak": "Lokasi rumah sakit di Kota Bontang",
+    "skala_metadata": null,
+    "bbox_wgs84": [
+     117.45261550496181,
+     0.11757518539175278,
+     117.49116214897586,
+     0.1810495252362121
+    ]
+   }
+  ]
+ },
+ "crs": {
+  "epsg_9480": "SRGI2013 / UTM zone 50N",
+  "area": "Indonesia - north of equator and between 114°E and 120°E - onshore and offshore.",
+  "dikenal_proj_lokal": true,
+  "ada_di_postgis_spatial_ref_sys": false,
+  "postgis": "POSTGIS=\"3.5.5 0\" [EXTENSION] PGSQL=\"150\" GEOS=\"3.13.1-CAPI-1.19.2\" PROJ=\"9.6.0 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/var/lib/postgresql/.local/share/proj DATABASE_PATH=/usr/share/proj/proj.db\" (compiled against PROJ 9.6.0)"
+ },
+ "lapisan": [
+  {
+   "judul": "Banjir Kota Bontang Tahun 2019 - 2020",
+   "type_name": "geonode:banjir_ar_25k_2019_2020_final",
+   "csw_id": "d44c451f-b05c-42eb-8d52-dd5c53b23861",
+   "date_stamp": "2026-09-15T05:28:53Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2019 - 2020",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid_1",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "luas_ha",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "jenisbanji",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 41,
+   "jumlah_fitur": 41,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 41,
+     "jumlah_unik": 41,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "objectid_1": {
+     "terisi": 41,
+     "jumlah_unik": 41,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "111",
+      "12",
+      "13"
+     ]
+    },
+    "objectid": {
+     "terisi": 41,
+     "jumlah_unik": 39,
+     "contoh": [
+      "0",
+      "101",
+      "102",
+      "105",
+      "108",
+      "11"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 41,
+     "jumlah_unik": 10,
+     "contoh": [
+      "Api-Api",
+      "Bontang Baru",
+      "Bontang Kuala",
+      "Guntung",
+      "Gunung Elai",
+      "Gunung Telihan"
+     ]
+    },
+    "luas_ha": {
+     "terisi": 41,
+     "jumlah_unik": 41,
+     "contoh": [
+      "0.08264930344",
+      "0.10411137379",
+      "0.12754251988",
+      "0.1678103866",
+      "0.21202749904",
+      "0.3842361959"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 41,
+     "jumlah_unik": 41,
+     "contoh": [
+      "1150.03980183",
+      "1250.93066623",
+      "127.176855112",
+      "1321.04750682",
+      "1350.49654336",
+      "1418.59352453"
+     ]
+    },
+    "shape_area": {
+     "terisi": 41,
+     "jumlah_unik": 41,
+     "contoh": [
+      "102275.32304",
+      "1041.1137379",
+      "10633.4996169",
+      "12621.3320647",
+      "1275.42519878",
+      "152210.983474"
+     ]
+    },
+    "jenisbanji": {
+     "terisi": 8,
+     "jumlah_unik": 2,
+     "contoh": [
+      "Banjir Lokal",
+      "Banjir Rob"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 41
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 531,
+   "titik_sudut_total": 3751,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 5.153,
+    "luas_gabungan_km2": 5.153,
+    "persen_luas_kota_tertutup": 3.18,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 2
+  },
+  {
+   "judul": "Banjir Kota Bontang Tahun 2021",
+   "type_name": "geonode:banjir_ar_25k_2021_final",
+   "csw_id": "93c7cf91-f7a0-4354-a3ef-3dfa8598aa30",
+   "date_stamp": "2026-09-15T05:29:04Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2021",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid_1",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "tinggi_cm",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "akm",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "ele",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "rt",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 80,
+   "jumlah_fitur": 80,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 80,
+     "jumlah_unik": 80,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "objectid_1": {
+     "terisi": 80,
+     "jumlah_unik": 80,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "objectid": {
+     "terisi": 80,
+     "jumlah_unik": 73,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 80,
+     "jumlah_unik": 10,
+     "contoh": [
+      "Api-Api",
+      "Bontang Baru",
+      "Bontang Kuala",
+      "Guntung",
+      "Gunung Elai",
+      "Gunung Telihan"
+     ]
+    },
+    "tinggi_cm": {
+     "terisi": 80,
+     "jumlah_unik": 13,
+     "contoh": [
+      "0",
+      "100",
+      "120",
+      "130",
+      "20",
+      "25"
+     ]
+    },
+    "akm": {
+     "terisi": 80,
+     "jumlah_unik": 72,
+     "contoh": [
+      "100816",
+      "100900",
+      "12686",
+      "1293",
+      "13343",
+      "13348"
+     ]
+    },
+    "ele": {
+     "terisi": 80,
+     "jumlah_unik": 13,
+     "contoh": [
+      "0",
+      "100",
+      "120",
+      "130",
+      "20",
+      "25"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 80,
+     "jumlah_unik": 79,
+     "contoh": [
+      "1005.45444285",
+      "107.793920521",
+      "1073.43237467",
+      "1077.73354246",
+      "1084.94747743",
+      "113.474923666"
+     ]
+    },
+    "shape_area": {
+     "terisi": 80,
+     "jumlah_unik": 79,
+     "contoh": [
+      "100816.233364",
+      "100899.98573",
+      "100917.689823",
+      "10613.3491685",
+      "11013.1033019",
+      "12686.3758941"
+     ]
+    },
+    "rt": {
+     "terisi": 80,
+     "jumlah_unik": 8,
+     "contoh": [
+      "0",
+      "14",
+      "15",
+      "32",
+      "33",
+      "34"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 80
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 214,
+   "titik_sudut_total": 2646,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 3.534,
+    "luas_gabungan_km2": 3.527,
+    "persen_luas_kota_tertutup": 2.16,
+    "persen_lapisan_di_luar_kota": 0.82
+   },
+   "detik_ambil": 2
+  },
+  {
+   "judul": "Banjir Kota Bontang Tahun 2022",
+   "type_name": "geonode:banjir_ar_25k_2022_final",
+   "csw_id": "cd3d72a1-d071-4107-ab7c-08a341317406",
+   "date_stamp": "2026-09-15T05:29:16Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2022",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "kecamatan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rt",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "jenis_banj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 206,
+   "jumlah_fitur": 206,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 206,
+     "jumlah_unik": 206,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid": {
+     "terisi": 206,
+     "jumlah_unik": 206,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "105"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 206,
+     "jumlah_unik": 206,
+     "contoh": [
+      "1003.56629324",
+      "1022.63334088",
+      "1039.28982085",
+      "1068.6333813",
+      "1069.7196096",
+      "109.930377324"
+     ]
+    },
+    "shape_area": {
+     "terisi": 206,
+     "jumlah_unik": 206,
+     "contoh": [
+      "1011.30488529",
+      "10187.955389",
+      "10257.6388128",
+      "10299.3054894",
+      "103.555048392",
+      "10358.1993963"
+     ]
+    },
+    "kecamatan": {
+     "terisi": 206,
+     "jumlah_unik": 3,
+     "contoh": [
+      "Bontang Barat",
+      "Bontang Selatan",
+      "Bontang Utara"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 206,
+     "jumlah_unik": 10,
+     "contoh": [
+      "Api-Api",
+      "Bontang Baru",
+      "Bontang Kuala",
+      "Guntung",
+      "Gunung Elai",
+      "Gunung Telihan"
+     ]
+    },
+    "rt": {
+     "terisi": 206,
+     "jumlah_unik": 45,
+     "contoh": [
+      "0",
+      "1",
+      "10",
+      "11",
+      "12",
+      "13"
+     ]
+    },
+    "jenis_banj": {
+     "terisi": 206,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Banjir Kiriman",
+      "Banjir Kiriman dan Banjir Lokal",
+      "Banjir Lokal",
+      "Banjir Rob",
+      "Banjir Rob & Banjir Lokal"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 206
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 310,
+   "titik_sudut_total": 9304,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 2.838,
+    "luas_gabungan_km2": 2.838,
+    "persen_luas_kota_tertutup": 1.75,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 7
+  },
+  {
+   "judul": "Banjir Kota Bontang Tahun 2023",
+   "type_name": "geonode:banjir_ar_25k_2023_final",
+   "csw_id": "91f1748d-bbeb-46ee-95d7-0f602e8409ff",
+   "date_stamp": "2026-09-15T05:29:26Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2023",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid_1",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "kecamatan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rt",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "jenis_banj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "durasi",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kedalaman",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_le_1",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 144,
+   "jumlah_fitur": 144,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 144,
+     "jumlah_unik": 144,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid_1": {
+     "terisi": 144,
+     "jumlah_unik": 144,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid": {
+     "terisi": 144,
+     "jumlah_unik": 118,
+     "contoh": [
+      "0",
+      "10",
+      "100",
+      "105",
+      "11",
+      "12"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 144,
+     "jumlah_unik": 144,
+     "contoh": [
+      "100.785299681",
+      "1003.56629324",
+      "1022.63334088",
+      "1039.28982085",
+      "1068.6333813",
+      "1091.03818568"
+     ]
+    },
+    "kecamatan": {
+     "terisi": 144,
+     "jumlah_unik": 3,
+     "contoh": [
+      "Bontang Barat",
+      "Bontang Selatan",
+      "Bontang Utara"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 144,
+     "jumlah_unik": 12,
+     "contoh": [
+      "Api-Api",
+      "Bontang Baru",
+      "Bontang Kuala",
+      "Bontang Lestari",
+      "Guntung",
+      "Gunung Elai"
+     ]
+    },
+    "rt": {
+     "terisi": 144,
+     "jumlah_unik": 38,
+     "contoh": [
+      "0",
+      "1",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "jenis_banj": {
+     "terisi": 144,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Banjir Kiriman",
+      "Banjir Kiriman & Lokal",
+      "Banjir Lokal",
+      "Banjir Rob",
+      "Banjir Rob & Lokal"
+     ]
+    },
+    "durasi": {
+     "terisi": 144,
+     "jumlah_unik": 22,
+     "contoh": [
+      "0,5 Jam",
+      "1 - 2 Hari",
+      "1 - 2 Jam",
+      "1 Hari",
+      "1 Jam",
+      "12 Jam"
+     ]
+    },
+    "kedalaman": {
+     "terisi": 144,
+     "jumlah_unik": 20,
+     "contoh": [
+      "10 - 15 cm",
+      "10 - 20 cm",
+      "10 - 50 cm",
+      "10 -15 cm",
+      "10 cm",
+      "100 - 150 cm"
+     ]
+    },
+    "shape_le_1": {
+     "terisi": 144,
+     "jumlah_unik": 144,
+     "contoh": [
+      "100.785326224",
+      "1003.56629324",
+      "1022.63334088",
+      "1039.28982085",
+      "1068.6333813",
+      "1091.03818568"
+     ]
+    },
+    "shape_area": {
+     "terisi": 144,
+     "jumlah_unik": 144,
+     "contoh": [
+      "1011.30488529",
+      "10187.955389",
+      "10209.5495692",
+      "10257.6388128",
+      "10299.3054894",
+      "10358.1993963"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 144
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 310,
+   "titik_sudut_total": 6551,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 1.908,
+    "luas_gabungan_km2": 1.908,
+    "persen_luas_kota_tertutup": 1.18,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 3
+  },
+  {
+   "judul": "Banjir Kota Bontang Tahun 2024",
+   "type_name": "geonode:banjir_ar_25k_2024_final",
+   "csw_id": "cbcda8fb-ae6f-4cf5-a8b9-d8f9b53d959a",
+   "date_stamp": "2026-09-15T05:29:39Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Tahun 2024",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid_1",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "kecamatan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rt",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "jenis_banj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "durasi",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kedalaman",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 129,
+   "jumlah_fitur": 129,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 129,
+     "jumlah_unik": 129,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid_1": {
+     "terisi": 129,
+     "jumlah_unik": 129,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "kecamatan": {
+     "terisi": 129,
+     "jumlah_unik": 3,
+     "contoh": [
+      "Bontang Barat",
+      "Bontang Selatan",
+      "Bontang Utara"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 129,
+     "jumlah_unik": 13,
+     "contoh": [
+      "Api-Api",
+      "Belimbing",
+      "Berbas Pantai",
+      "Bontang Kuala",
+      "Bontang Lestari",
+      "Guntung"
+     ]
+    },
+    "rt": {
+     "terisi": 129,
+     "jumlah_unik": 38,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "jenis_banj": {
+     "terisi": 129,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Banjir Kiriman",
+      "Banjir Kiriman & Lokal",
+      "Banjir Lokal",
+      "Banjir Rob",
+      "Banjir Rob & Lokal"
+     ]
+    },
+    "durasi": {
+     "terisi": 129,
+     "jumlah_unik": 25,
+     "contoh": [
+      "1 - 2 Hari",
+      "1 - 2 Jam",
+      "1 - 3 Jam",
+      "1 Hari",
+      "1 Jam",
+      "12 Jam"
+     ]
+    },
+    "kedalaman": {
+     "terisi": 129,
+     "jumlah_unik": 23,
+     "contoh": [
+      "10 - 15 cm",
+      "10 - 20 cm",
+      "10 - 50 cm",
+      "10 cm",
+      "100 cm",
+      "15 - 20 cm"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 129,
+     "jumlah_unik": 129,
+     "contoh": [
+      "1003.56629324",
+      "1039.28982085",
+      "108.575867346",
+      "1091.03818568",
+      "119.261022066",
+      "127.999513035"
+     ]
+    },
+    "shape_area": {
+     "terisi": 129,
+     "jumlah_unik": 129,
+     "contoh": [
+      "1011.30488529",
+      "10187.955389",
+      "10358.1993963",
+      "10430.5161585",
+      "10509.3710559",
+      "10713.7265152"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 129
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 117,
+   "titik_sudut_total": 2979,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 1.069,
+    "luas_gabungan_km2": 1.069,
+    "persen_luas_kota_tertutup": 0.66,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 3
+  },
+  {
+   "judul": "Banjir Kota Bontang Tahun 2025",
+   "type_name": "geonode:banjir_ar_25k_890c6bb9af555d3221c4e453f9f5e32e",
+   "csw_id": "9c18cbfd-4479-4e00-b39a-b8393859bb4c",
+   "date_stamp": "2026-09-15T05:29:51Z",
+   "skala_metadata": null,
+   "abstrak": "No abstract provided",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "akm",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "areat",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "con",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "dur",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "ele",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "fcode",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "indbr",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "koordx",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "koordy",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "matbr",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "metadata",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "namobj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "refg",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "remark",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "srs_id",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "tfl",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "vel",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "vic",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 201,
+   "jumlah_fitur": 201,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 201,
+     "jumlah_unik": 201,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid": {
+     "terisi": 201,
+     "jumlah_unik": 201,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 201,
+     "jumlah_unik": 201,
+     "contoh": [
+      "1003.56629324",
+      "103.054710595",
+      "1039.28982085",
+      "1098.08075361",
+      "110.814103772",
+      "110.819442033"
+     ]
+    },
+    "shape_area": {
+     "terisi": 201,
+     "jumlah_unik": 201,
+     "contoh": [
+      "1012.3310436",
+      "1017.86657906",
+      "1048.31215092",
+      "10509.3710559",
+      "10619.5859729",
+      "107.017782929"
+     ]
+    },
+    "akm": {
+     "terisi": 201,
+     "jumlah_unik": 200,
+     "contoh": [
+      "1012",
+      "1018",
+      "1048",
+      "10509",
+      "10620",
+      "107"
+     ]
+    },
+    "areat": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "con": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "dur": {
+     "terisi": 201,
+     "jumlah_unik": 13,
+     "contoh": [
+      "1",
+      "10",
+      "12",
+      "168",
+      "2",
+      "24"
+     ]
+    },
+    "ele": {
+     "terisi": 201,
+     "jumlah_unik": 12,
+     "contoh": [
+      "10",
+      "100",
+      "15",
+      "150",
+      "20",
+      "25"
+     ]
+    },
+    "fcode": {
+     "terisi": 201,
+     "jumlah_unik": 49,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "indbr": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "koordx": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "koordy": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "matbr": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "metadata": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "19139"
+     ]
+    },
+    "namobj": {
+     "terisi": 201,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Banjir Kiriman",
+      "Banjir Kiriman & Lokal",
+      "Banjir Lokal",
+      "Banjir Rob",
+      "Banjir Rob & Lokal"
+     ]
+    },
+    "refg": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "remark": {
+     "terisi": 201,
+     "jumlah_unik": 15,
+     "contoh": [
+      "Api-Api",
+      "Belimbing",
+      "Berbas Pantai",
+      "Berebas Tengah",
+      "Bontang Baru",
+      "Bontang Kuala"
+     ]
+    },
+    "srs_id": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "4326"
+     ]
+    },
+    "tfl": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "vel": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "vic": {
+     "terisi": 201,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 201
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 149,
+   "titik_sudut_total": 3639,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 1.263,
+    "luas_gabungan_km2": 1.262,
+    "persen_luas_kota_tertutup": 0.78,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 3
+  },
+  {
+   "judul": "Banjir Kota Bontang Awal Tahun 2026",
+   "type_name": "geonode:banjir_ar_25k_delineasi2026",
+   "csw_id": "b6f2762d-aadc-43cf-ab59-2730b777a888",
+   "date_stamp": "2026-09-15T05:30:03Z",
+   "skala_metadata": null,
+   "abstrak": "Peta Banjir Kota Bontang Berdasarkan Pendataan Awal Tahun 2026",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::32650",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid_1",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "kecamatan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelurahan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rt",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "jenis_banj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "durasi",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kedalaman",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "tipe",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "luas",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "tahun_data",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "catatan",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 327,
+   "jumlah_fitur": 327,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 327,
+     "jumlah_unik": 327,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103"
+     ]
+    },
+    "objectid_1": {
+     "terisi": 327,
+     "jumlah_unik": 93,
+     "contoh": [
+      "0",
+      "10",
+      "100",
+      "102",
+      "103",
+      "104"
+     ]
+    },
+    "kecamatan": {
+     "terisi": 327,
+     "jumlah_unik": 3,
+     "contoh": [
+      "Bontang Barat",
+      "Bontang Selatan",
+      "Bontang Utara"
+     ]
+    },
+    "kelurahan": {
+     "terisi": 327,
+     "jumlah_unik": 15,
+     "contoh": [
+      "Api-Api",
+      "Belimbing",
+      "Berbas Pantai",
+      "Berebas Tengah",
+      "Bontang Baru",
+      "Bontang Kuala"
+     ]
+    },
+    "rt": {
+     "terisi": 327,
+     "jumlah_unik": 51,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "jenis_banj": {
+     "terisi": 325,
+     "jumlah_unik": 6,
+     "contoh": [
+      "Banjir Kiriman",
+      "Banjir Kiriman & Lokal",
+      "Banjir Lokal",
+      "Banjir Rob",
+      "Banjir Rob & Banjir Lokal",
+      "Banjir Rob & Lokal"
+     ]
+    },
+    "durasi": {
+     "terisi": 258,
+     "jumlah_unik": 36,
+     "contoh": [
+      "1 - 2 Hari",
+      "1 - 2 Jam",
+      "1 Hari",
+      "1 Jam",
+      "1 Minggu",
+      "10 Jam"
+     ]
+    },
+    "kedalaman": {
+     "terisi": 281,
+     "jumlah_unik": 30,
+     "contoh": [
+      "10 - 15 cm",
+      "10 - 20 cm",
+      "10 - 50 cm",
+      "10 cm",
+      "100 cm",
+      "15 cm"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 327,
+     "jumlah_unik": 327,
+     "contoh": [
+      "100.906722242",
+      "1003.56629324",
+      "1004.20944003",
+      "101.156088244",
+      "103.054582097",
+      "1039.28982085"
+     ]
+    },
+    "shape_area": {
+     "terisi": 327,
+     "jumlah_unik": 327,
+     "contoh": [
+      "0.00471131944",
+      "0.00587594637",
+      "0.008480555",
+      "0.00946262513",
+      "0.01070173756",
+      "0.01320919704"
+     ]
+    },
+    "tipe": {
+     "terisi": 6,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Genangan"
+     ]
+    },
+    "luas": {
+     "terisi": 327,
+     "jumlah_unik": 327,
+     "contoh": [
+      "0.00471132",
+      "0.00587595",
+      "0.00848056",
+      "0.00946262",
+      "0.0107017",
+      "0.0132092"
+     ]
+    },
+    "tahun_data": {
+     "terisi": 173,
+     "jumlah_unik": 2,
+     "contoh": [
+      "0",
+      "2026"
+     ]
+    },
+    "catatan": {
+     "terisi": 84,
+     "jumlah_unik": 21,
+     "contoh": [
+      "Banjir dan longsor akibat aktivitas tambang",
+      "Banjir disertai material tambang",
+      "Banjir kiriman dari luapan sungai",
+      "Banjir kiriman dari luapan sungai dan area cekungan",
+      "Banjir kiriman luapan dari sunga",
+      "Banjir kiriman luapan dari sungai"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 327
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 171,
+   "titik_sudut_total": 6266,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 1.95,
+    "luas_gabungan_km2": 1.927,
+    "persen_luas_kota_tertutup": 1.19,
+    "persen_lapisan_di_luar_kota": 0.0
+   },
+   "detik_ambil": 5
+  },
+  {
+   "judul": "Rawan Banjir",
+   "type_name": "geonode:rwnbanjir_ar_25k",
+   "csw_id": "842e85a6-49de-4311-b3b3-914af89280e2",
+   "date_stamp": "2026-09-15T05:33:35Z",
+   "skala_metadata": null,
+   "abstrak": "No abstract provided",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::9480",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "id",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "kode_bnjr",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "rwn_bb",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rwn_bp",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "namobj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "srs_id",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "fcode",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "metadata",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "remark",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "rwn_bs",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "luash",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 8297,
+   "jumlah_fitur": 8297,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 8297,
+     "jumlah_unik": 8297,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "1000",
+      "1001",
+      "1002"
+     ]
+    },
+    "id": {
+     "terisi": 8297,
+     "jumlah_unik": 8297,
+     "contoh": [
+      "1",
+      "10",
+      "100",
+      "1000",
+      "1001",
+      "1002"
+     ]
+    },
+    "kode_bnjr": {
+     "terisi": 8297,
+     "jumlah_unik": 3,
+     "contoh": [
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    "rwn_bb": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "rwn_bp": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "shape_area": {
+     "terisi": 8297,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "namobj": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "srs_id": {
+     "terisi": 8297,
+     "jumlah_unik": 1,
+     "contoh": [
+      "SRGI2013 UTM zone 50N"
+     ]
+    },
+    "fcode": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "shape_leng": {
+     "terisi": 8297,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "metadata": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "remark": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "rwn_bs": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "luash": {
+     "terisi": 8297,
+     "jumlah_unik": 1941,
+     "contoh": [
+      "0.05763493482",
+      "0.05763493483",
+      "0.05763493484",
+      "0.05763493485",
+      "0.05763493486",
+      "0.05869804826"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 8297
+   },
+   "tidak_valid": 151,
+   "persen_tidak_valid": 1.82,
+   "alasan_tidak_valid": [
+    "Ring Self-intersection"
+   ],
+   "titik_sudut_maks": 6181,
+   "titik_sudut_total": 74003,
+   "nama_vs_geometri": {
+    "dari_nama": "area",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 164.103,
+    "luas_gabungan_km2": 164.103,
+    "persen_luas_kota_tertutup": 99.64,
+    "persen_lapisan_di_luar_kota": 1.71
+   },
+   "detik_ambil": 88
+  },
+  {
+   "judul": "Rawan Kebakaran Hutan dan Lahan",
+   "type_name": "geonode:kebakaranhutla_ar_10k",
+   "dilewati": "melewati 120 detik (geoportal lambat)"
+  },
+  {
+   "judul": "Rawan Tanah Longsor",
+   "type_name": "geonode:tanahlongsor_ar_10k",
+   "dilewati": "melewati 120 detik (geoportal lambat)"
+  },
+  {
+   "judul": "Sebaran Rumah Sakit di Kota Bontang",
+   "type_name": "geonode:rumahsakit_pt_5k",
+   "csw_id": "5635c86f-9792-4bb6-a1c1-44760969de09",
+   "date_stamp": "2026-09-15T05:33:24Z",
+   "skala_metadata": null,
+   "abstrak": "Lokasi rumah sakit di Kota Bontang",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::9480",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "nama",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "jenis",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "alamat",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kontak",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "website",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelas",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "status_blu",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "pemilik",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "direktur",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:PointPropertyType"
+    }
+   ],
+   "numberMatched": 5,
+   "jumlah_fitur": 5,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ]
+    },
+    "nama": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "RS AMALIA BONTANG",
+      "RS ISLAM BONTANG",
+      "RS LNG BADAK BONTANG",
+      "RS PUPUK KALTIM BONTANG",
+      "RSUD TAMAN HUSADA BONTANG"
+     ]
+    },
+    "jenis": {
+     "terisi": 5,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Rumah Sakit Umum"
+     ]
+    },
+    "alamat": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Jl. Brigjen Katamso No 40 Belimbing",
+      "Jl. Letjend. S. Parman No. 1 Belimbing",
+      "Jl. Oxygen No. 01 Komp. PT. Pupuk Kaltim Guntung",
+      "Jl. R. Soeprapto No 22 Bontang Baru",
+      "Komplek PT. Badak Satimpo"
+     ]
+    },
+    "kontak": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "0548 - 22111 / 23000",
+      "0548-20003 / 0811452003",
+      "0548-25050 / 082350791520",
+      "0548-41118",
+      "0548-552049 / 552992"
+     ]
+    },
+    "website": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "http://www.rsamaliabontang.com/",
+      "https://rsibontang.com/",
+      "https://rspkt.com/",
+      "https://rsud.bontangkota.go.id/",
+      "https://www.rslngbadak.co.id/"
+     ]
+    },
+    "kelas": {
+     "terisi": 5,
+     "jumlah_unik": 3,
+     "contoh": [
+      "B",
+      "C",
+      "D"
+     ]
+    },
+    "status_blu": {
+     "terisi": 5,
+     "jumlah_unik": 2,
+     "contoh": [
+      "BLUD",
+      "Non BLU/BLUD"
+     ]
+    },
+    "pemilik": {
+     "terisi": 5,
+     "jumlah_unik": 2,
+     "contoh": [
+      "Pemerintah Kota Bontang",
+      "Swasta/Lainnya"
+     ]
+    },
+    "direktur": {
+     "terisi": 5,
+     "jumlah_unik": 5,
+     "contoh": [
+      "Dr. Reza Prakosa Sedyatama, Sp.An, M.Kes",
+      "dr. Dina Lailani",
+      "dr. Hari Prasetya",
+      "drg. Hanes Utama",
+      "drg. Toetoek Pribadi Ekowati, M.Kes"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "Point": 5
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 1,
+   "titik_sudut_total": 5,
+   "nama_vs_geometri": {
+    "dari_nama": "titik",
+    "dari_data": [
+     "titik"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "fitur_di_luar_batas_kota": 0
+   },
+   "detik_ambil": 2
+  },
+  {
+   "judul": "Sebaran Puskesmas di Kota Bontang",
+   "type_name": "geonode:puskesmas_pt_5k",
+   "csw_id": "0dd62b7e-e01c-4305-b96a-524832c96d02",
+   "date_stamp": "2026-09-15T05:33:04Z",
+   "skala_metadata": null,
+   "abstrak": "Lokasi puskesmas di Kota Bontang",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::9480",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "nama",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "jenis",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "alamat",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kontak",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "website",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelas",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "status_blu",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "pemilik",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "direktur",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:PointPropertyType"
+    }
+   ],
+   "numberMatched": 6,
+   "jumlah_fitur": 6,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 6,
+     "jumlah_unik": 6,
+     "contoh": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ]
+    },
+    "nama": {
+     "terisi": 6,
+     "jumlah_unik": 6,
+     "contoh": [
+      "PUSKESMAS BONTANG BARAT",
+      "PUSKESMAS BONTANG LESTARI",
+      "PUSKESMAS BONTANG SELATAN",
+      "PUSKESMAS BONTANG SELATAN II",
+      "PUSKESMAS BONTANG UTARA",
+      "PUSKESMAS BONTANG UTARA II"
+     ]
+    },
+    "jenis": {
+     "terisi": 6,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Puskesmas"
+     ]
+    },
+    "alamat": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kontak": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "website": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kelas": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "status_blu": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "pemilik": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "direktur": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "Point": 6
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 1,
+   "titik_sudut_total": 6,
+   "nama_vs_geometri": {
+    "dari_nama": "titik",
+    "dari_data": [
+     "titik"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "fitur_di_luar_batas_kota": 0
+   },
+   "detik_ambil": 2
+  },
+  {
+   "judul": "Sebaran Klinik di Kota Bontang",
+   "type_name": "geonode:klinik_pt_5k",
+   "csw_id": "c8dcf3fb-e6b4-4348-8ce8-3cb141b5be10",
+   "date_stamp": "2026-09-15T05:32:10Z",
+   "skala_metadata": null,
+   "abstrak": "Lokasi klinik di Kota Bontang",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::9480",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "nama",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "jenis",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "alamat",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kontak",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "website",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kelas",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "status_blu",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "pemilik",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "direktur",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:PointPropertyType"
+    }
+   ],
+   "numberMatched": 6,
+   "jumlah_fitur": 6,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 6,
+     "jumlah_unik": 6,
+     "contoh": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ]
+    },
+    "nama": {
+     "terisi": 6,
+     "jumlah_unik": 6,
+     "contoh": [
+      "KLINIK PNS",
+      "KLINIK POLRES BONTANG",
+      "KLINIK PRATAMA LNG BADAK",
+      "KLINIK PRATAMA SATELIT RS PKT",
+      "POLKES BONTANG",
+      "POSKES ARHANUD"
+     ]
+    },
+    "jenis": {
+     "terisi": 6,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Klinik Pratama"
+     ]
+    },
+    "alamat": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kontak": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "website": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kelas": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "status_blu": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "pemilik": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "direktur": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "Point": 6
+   },
+   "tidak_valid": 0,
+   "persen_tidak_valid": 0.0,
+   "alasan_tidak_valid": [],
+   "titik_sudut_maks": 1,
+   "titik_sudut_total": 6,
+   "nama_vs_geometri": {
+    "dari_nama": "titik",
+    "dari_data": [
+     "titik"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "fitur_di_luar_batas_kota": 0
+   },
+   "detik_ambil": 2
+  },
+  {
+   "judul": "Peta Bangunan Pemerintahan Kota Bontang",
+   "galat": "FetchError: DescribeFeatureType gagal: HTTP Error 400: "
+  },
+  {
+   "judul": "Batas Kelurahan Kota Bontang",
+   "type_name": "geonode:batas_administrasi_kelurahan_0906202604e2ca2ef6fa",
+   "csw_id": "9847caf8-3c9c-4f56-851c-69c734878b34",
+   "date_stamp": "2026-09-15T05:30:36Z",
+   "skala_metadata": null,
+   "abstrak": "Batas administrasi kelurahan Kota Bontang hasil perbaikan melalui proses delineasi citra LiDAR dari data sebelumnya yang bersumber dari RTRW Kota Bontang Tahun 2019",
+   "crs_asli_kapabilitas": "urn:ogc:def:crs:EPSG::9480",
+   "atribut_skema": [
+    {
+     "nama": "fid",
+     "tipe": "xsd:int"
+    },
+    {
+     "nama": "objectid",
+     "tipe": "xsd:long"
+    },
+    {
+     "nama": "metadata",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "tipadm",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "wadmkc",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "namobj",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wadmkd",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdcbps",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wiadkd",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "srs_id",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdpumkab",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wadmpr",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_area",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "kdpbps",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "fcode",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wiadpr",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdbbps",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wiadkc",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "remark",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdpumdes",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wadmkk",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdebps",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "wiadkk",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "kdpumkec",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "shape_leng",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "luaswh",
+     "tipe": "xsd:double"
+    },
+    {
+     "nama": "kdpumprov",
+     "tipe": "xsd:string"
+    },
+    {
+     "nama": "geom",
+     "tipe": "gml:MultiSurfacePropertyType"
+    }
+   ],
+   "numberMatched": 15,
+   "jumlah_fitur": 15,
+   "tanpa_geometri": 0,
+   "atribut": {
+    "fid": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14"
+     ]
+    },
+    "objectid": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "1",
+      "104",
+      "118",
+      "180",
+      "208",
+      "238"
+     ]
+    },
+    "metadata": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "tipadm": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "1"
+     ]
+    },
+    "wadmkc": {
+     "terisi": 15,
+     "jumlah_unik": 3,
+     "contoh": [
+      "Bontang Barat",
+      "Bontang Selatan",
+      "Bontang Utara"
+     ]
+    },
+    "namobj": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "wadmkd": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "Api-Api",
+      "Belimbing",
+      "Berbas Pantai",
+      "Berebas Tengah",
+      "Bontang Baru",
+      "Bontang Kuala"
+     ]
+    },
+    "kdcbps": {
+     "terisi": 15,
+     "jumlah_unik": 3,
+     "contoh": [
+      "6474010",
+      "6474020",
+      "6474030"
+     ]
+    },
+    "wiadkd": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "srs_id": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "SRGI2013 UTM zone 50N"
+     ]
+    },
+    "kdpumkab": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "64.74"
+     ]
+    },
+    "wadmpr": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Kalimantan Timur"
+     ]
+    },
+    "shape_area": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "kdpbps": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "64"
+     ]
+    },
+    "fcode": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "wiadpr": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kdbbps": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "74"
+     ]
+    },
+    "wiadkc": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "remark": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kdpumdes": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "64.74.01.1001",
+      "64.74.01.1002",
+      "64.74.01.1003",
+      "64.74.01.1004",
+      "64.74.01.1005",
+      "64.74.01.1006"
+     ]
+    },
+    "wadmkk": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "Bontang"
+     ]
+    },
+    "kdebps": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "6474010001",
+      "6474010002",
+      "6474010003",
+      "6474010004",
+      "6474010005",
+      "6474010006"
+     ]
+    },
+    "wiadkk": {
+     "terisi": 0,
+     "jumlah_unik": 0,
+     "contoh": []
+    },
+    "kdpumkec": {
+     "terisi": 15,
+     "jumlah_unik": 3,
+     "contoh": [
+      "64.74.01",
+      "64.74.02",
+      "64.74.03"
+     ]
+    },
+    "shape_leng": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "0"
+     ]
+    },
+    "luaswh": {
+     "terisi": 15,
+     "jumlah_unik": 15,
+     "contoh": [
+      "1109.87160855",
+      "142.85057479",
+      "1772.54759817",
+      "216.085109124",
+      "221.573134649",
+      "228.89294421"
+     ]
+    },
+    "kdpumprov": {
+     "terisi": 15,
+     "jumlah_unik": 1,
+     "contoh": [
+      "64"
+     ]
+    }
+   },
+   "urutan_sumbu": "lonlat",
+   "jenis_geometri": {
+    "MultiPolygon": 15
+   },
+   "tidak_valid": 1,
+   "persen_tidak_valid": 6.67,
+   "alasan_tidak_valid": [
+    "Ring Self-intersection"
+   ],
+   "titik_sudut_maks": 9491,
+   "titik_sudut_total": 31380,
+   "nama_vs_geometri": {
+    "dari_nama": "?",
+    "dari_data": [
+     "area"
+    ],
+    "cocok": true
+   },
+   "cakupan": {
+    "luas_fitur_km2": 161.877,
+    "luas_gabungan_km2": 161.877,
+    "persen_luas_kota_tertutup": 100.0,
+    "persen_lapisan_di_luar_kota": -0.0
+   },
+   "detik_ambil": 8
+  }
+ ],
+ "banding_kelurahan": {
+  "kolom_nama": "wadmkd",
+  "jumlah_poligon": 15,
+  "per_kelurahan": [
+   {
+    "nama_geoportal": "Api-Api",
+    "cocok_dengan": "api_api",
+    "nama_lokal": "Api Api",
+    "ejaan_beda": true,
+    "luas_geoportal_km2": 2.161,
+    "luas_lokal_km2": 2.161,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Belimbing",
+    "cocok_dengan": "belimbing",
+    "nama_lokal": "Belimbing",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 9.585,
+    "luas_lokal_km2": 9.585,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Berbas Pantai",
+    "cocok_dengan": "berebas_pantai",
+    "nama_lokal": "Berebas Pantai",
+    "ejaan_beda": true,
+    "luas_geoportal_km2": 0.562,
+    "luas_lokal_km2": 0.562,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Berebas Tengah",
+    "cocok_dengan": "berebas_tengah",
+    "nama_lokal": "Berebas Tengah",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 0.862,
+    "luas_lokal_km2": 0.862,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Bontang Baru",
+    "cocok_dengan": "bontang_baru",
+    "nama_lokal": "Bontang Baru",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 2.216,
+    "luas_lokal_km2": 2.216,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Bontang Kuala",
+    "cocok_dengan": "bontang_kuala",
+    "nama_lokal": "Bontang Kuala",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 8.947,
+    "luas_lokal_km2": 8.947,
+    "selisih_km2": -0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Bontang Lestari",
+    "cocok_dengan": "bontang_lestari",
+    "nama_lokal": "Bontang Lestari",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 87.824,
+    "luas_lokal_km2": 87.824,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Guntung",
+    "cocok_dengan": "guntung",
+    "nama_lokal": "Guntung",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 11.349,
+    "luas_lokal_km2": 11.349,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Gunung Elai",
+    "cocok_dengan": "gunung_elai",
+    "nama_lokal": "Gunung Elai",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 5.015,
+    "luas_lokal_km2": 5.015,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Gunung Telihan",
+    "cocok_dengan": "gunung_telihan",
+    "nama_lokal": "Gunung Telihan",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 2.289,
+    "luas_lokal_km2": 2.289,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Kanaan",
+    "cocok_dengan": "kanaan",
+    "nama_lokal": "Kanaan",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 6.033,
+    "luas_lokal_km2": 6.033,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Loktuan",
+    "cocok_dengan": "loktuan",
+    "nama_lokal": "Loktuan",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 3.359,
+    "luas_lokal_km2": 3.359,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Satimpo",
+    "cocok_dengan": "satimpo",
+    "nama_lokal": "Satimpo",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 17.725,
+    "luas_lokal_km2": 17.725,
+    "selisih_km2": -0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Tanjung Laut",
+    "cocok_dengan": "tanjung_laut",
+    "nama_lokal": "Tanjung Laut",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 1.429,
+    "luas_lokal_km2": 1.429,
+    "selisih_km2": 0.0,
+    "beda_simetris_km2": 0.0
+   },
+   {
+    "nama_geoportal": "Tanjung Laut Indah",
+    "cocok_dengan": "tanjung_laut_indah",
+    "nama_lokal": "Tanjung Laut Indah",
+    "ejaan_beda": false,
+    "luas_geoportal_km2": 2.521,
+    "luas_lokal_km2": 2.521,
+    "selisih_km2": -0.0,
+    "beda_simetris_km2": 0.0
+   }
+  ],
+  "bangunan_total": 51873,
+  "bangunan_berpindah": 0,
+  "persen_berpindah": 0.0,
+  "antar_kelurahan": 0,
+  "keluar_batas_baru": 0,
+  "masuk_batas_baru": 0,
+  "perpindahan": {},
+  "butuh_keputusan": false
+ },
+ "kinerja_banjir_2024": {
+  "potongan_subdivide": {
+   "jumlah": 129,
+   "titik_maks": 117
+  },
+  "indeks_gist_bangunan": [
+   "bangunan_footprint_gist",
+   "bangunan_pusat_gist"
+  ],
+  "intersects_tanpa_subdivide": {
+   "hasil": 3065.0,
+   "detik": [
+    0.065,
+    0.031,
+    0.031
+   ],
+   "median_detik": 0.031
+  },
+  "intersects_dengan_subdivide": {
+   "hasil": 3065.0,
+   "detik": [
+    0.032,
+    0.03,
+    0.032
+   ],
+   "median_detik": 0.032
+  },
+  "luas_tumpang_m2_dengan_subdivide": {
+   "hasil": 369591.1,
+   "detik": [
+    0.311,
+    0.154,
+    0.161
+   ],
+   "median_detik": 0.161
+  },
+  "penyangga_luar_12_5m": {
+   "hasil": 4282.0,
+   "detik": [
+    0.193,
+    0.14,
+    0.138
+   ],
+   "median_detik": 0.14
+  },
+  "penyangga_dalam_12_5m": {
+   "hasil": 2020.0,
+   "detik": [
+    0.115,
+    0.111,
+    0.115
+   ],
+   "median_detik": 0.115
+  }
+ }
+}

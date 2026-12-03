@@ -36,3 +36,16 @@ Uji sorotan bangunan dan warna campuran (klik bangunan, ganti tema, batalkan) se
 
 ## Keluaran tangkapan layar
 Uji menulis tangkapan layar ke `frontend/tests/browser/hasil/` (di-ignore git; bisa diganti dengan `SHOT_DIR=<folder>`). Jangan menaruh keluaran uji di `docs/`: yang di-commit hanya dokumentasi yang sengaja dipilih (mis. perbandingan dengan mockup).
+
+## Analisis spasial
+`uji_analisis.cjs` (kedua tema; desktop dan 360 px; draf tidak bocor ke network publik, "Sedang diperbarui", kartu bangunan, fasilitas, mode admin dan token, keyboard, kontras, FPS pewarnaan) **tidak ikut `test:browser`**: butuh backend sungguhan di atas **salinan** basis data, agar tidak ada yang diverifikasi di DB dev. Perlu PostGIS dev yang sudah berisi versi lapisan geoportal.
+
+1. Salin basis data dev ke basis data baru `spectra_uji` di kontainer `spectra-postgis-dev` (buat basis data, lalu salurkan dump ke dalamnya).
+2. `SPECTRA_DB_NAME=spectra_uji backend/.venv/bin/python frontend/tests/browser/siapkan_data_uji_analisis.py data.json`
+3. Backend: `SPECTRA_DB_NAME=spectra_uji SPECTRA_ADMIN_TOKEN=... backend/.venv/bin/uvicorn app.main:app --app-dir backend --port 8101` (token minimal 32 karakter; simpan juga di berkas `token`).
+4. Frontend: `SPECTRA_API_URL=http://127.0.0.1:8101 npx vite --port 3001 --strictPort`
+5. `APP_URL=http://localhost:3001 DATA=data.json TOKEN_FILE=token node frontend/tests/browser/uji_analisis.cjs` (`TANPA_FPS=1` melewati FPS).
+
+`uji_tema.cjs` juga menguji panel Analisis di kedua tema dengan API palsu. `uji_analisis_mock.cjs` (ikut `test:browser`, tanpa backend) menguji muat ulang kartu bangunan, banding, pesan status admin, label gabungan usang, dan pengumuman pembaca layar.
+
+`uji_tata_letak.cjs` juga menjaga render: 0 frame saat diam di pose pemicu, `timeSinceMoved` berjalan, dan jumlah tile di 3 pose sama dengan baseline tanpa `stabilkanKamera.js` (baseline memakai `page.route`, hanya di dev server).
