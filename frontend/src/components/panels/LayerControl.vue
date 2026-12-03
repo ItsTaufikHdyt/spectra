@@ -24,6 +24,9 @@
     <!-- Mode tampilan: Hemat / Seimbang / Kualitas -->
     <UiCard title="Mode tampilan" collapsible><DisplaySettings /></UiCard>
 
+    <!-- Orthofoto dan kontur lokal (mati saat dibuka) -->
+    <UiCard id="kartu-lapisan-dasar" title="Lapisan dasar" collapsible><LapisanDasarPanel /></UiCard>
+
     <!-- Bangunan 3D dimuat per kelurahan (lazy), dinyalakan pengguna -->
     <UiCard id="kartu-aset3d" title="Aset 3D" collapsible><Aset3dPanel /></UiCard>
 
@@ -80,6 +83,7 @@ import { useVectorLayers } from '@/composables/useVectorLayers';
 import SimulationPanel from '@/components/simulation/SimulationPanel.vue';
 import GeoportalPanel from '@/components/panels/GeoportalPanel.vue';
 import Aset3dPanel from '@/components/panels/Aset3dPanel.vue';
+import LapisanDasarPanel from '@/components/panels/LapisanDasarPanel.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import DisplaySettings from '@/components/panels/DisplaySettings.vue';
 
